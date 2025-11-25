@@ -1,0 +1,31 @@
+shape_id,svg_file,class,confidence,notes
+0,diagram1.svg,0,0.95,Important text block - keep
+1,diagram1.svg,0,0.98,Process step diamond
+2,diagram1.svg,1,0.92,Background decoration
+3,diagram1.svg,1,0.85,Shadow element
+4,diagram1.svg,0,0.96,Data input field
+5,diagram1.svg,0,0.94,Database cylinder
+6,diagram1.svg,1,0.88,Gradient fill - decorative
+7,diagram1.svg,0,0.97,Decision point
+8,diagram1.svg,1,0.91,Duplicate connector
+9,diagram1.svg,0,0.93,Output label
+10,diagram2.svg,0,0.96,Terminal block
+11,diagram2.svg,1,0.89,Empty placeholder
+12,diagram2.svg,0,0.98,Key process step
+13,diagram2.svg,1,0.87,Color background only
+14,diagram2.svg,0,0.95,Connection label
+15,diagram2.svg,1,0.90,Redundant shape
+16,diagram2.svg,0,0.94,Important note
+17,diagram2.svg,1,0.86,Decorative line
+18,diagram2.svg,0,0.97,Critical process
+19,diagram2.svg,1,0.88,Filler element
+20,diagram3.svg,0,0.96,Start node
+21,diagram3.svg,0,0.93,End node
+22,diagram3.svg,1,0.91,Background pattern
+23,diagram3.svg,0,0.95,Main process box
+24,diagram3.svg,1,0.87,Shadow effect
+25,diagram3.svg,0,0.98,Text label
+26,diagram3.svg,1,0.89,Decorative box
+27,diagram3.svg,0,0.94,Connection point
+28,diagram3.svg,1,0.85,Gradient element
+29,diagram3.svg,0,0.96,Important annotation

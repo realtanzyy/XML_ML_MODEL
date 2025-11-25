@@ -1,0 +1,3 @@
+# SVG Batch Anonymizer - Requirements
+
+streamlit>=1.28.0

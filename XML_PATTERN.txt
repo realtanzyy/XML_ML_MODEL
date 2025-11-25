@@ -1,0 +1,1571 @@
+# XML/SVG PATTERN GUIDE - Understanding the Structure and Mathematics
+
+## ═══════════════════════════════════════════════════════════════════════════
+## PART 1: XML BASICS - The Foundation
+## ═══════════════════════════════════════════════════════════════════════════
+
+### What is XML?
+XML = eXtensible Markup Language
+- A way to store and transport data using tags
+- Tags are like containers: <container>content</container>
+- Every opening tag <tag> must have a closing tag </tag>
+- Self-closing tags: <tag /> (no content inside)
+
+### Example:
+<person>
+    <name>John</name>
+    <age>30</age>
+</person>
+
+Think of it like Russian dolls - each container can hold other containers!
+
+## ═══════════════════════════════════════════════════════════════════════════
+## PART 2: SVG BASICS - Drawing on a Digital Canvas
+## ═══════════════════════════════════════════════════════════════════════════
+
+### What is SVG?
+SVG = Scalable Vector Graphics
+- XML used specifically for drawing shapes
+- Like instructions for a robot to draw on graph paper
+- Coordinate system: (0,0) is top-left corner
+
+### Coordinate System:
+         X increases →
+    (0,0) ────────────────→
+    Y  │
+    ↓  │  Your drawing area
+       │
+       ↓
+
+### Basic SVG Structure:
+<svg width="800" height="600">
+    <!-- All your shapes go here -->
+</svg>
+
+## ═══════════════════════════════════════════════════════════════════════════
+## PART 3: COMMON SVG SHAPES - The Building Blocks
+## ═══════════════════════════════════════════════════════════════════════════
+
+### 1. RECTANGLE <rect>
+<rect x="10" y="20" width="100" height="50" fill="blue" stroke="black" stroke-width="2"/>
+
+Mathematical Meaning:
+- x, y = Position of top-left corner
+- width, height = Size of rectangle
+- fill = Color inside (blue, #FF0000, rgb(255,0,0))
+- stroke = Border color
+- stroke-width = Border thickness in pixels
+
+Coordinate Calculation:
+Top-left:     (x, y)                  = (10, 20)
+Top-right:    (x + width, y)          = (110, 20)
+Bottom-left:  (x, y + height)         = (10, 70)
+Bottom-right: (x + width, y + height) = (110, 70)
+
+### 2. CIRCLE <circle>
+<circle cx="50" cy="50" r="25" fill="red"/>
+
+Mathematical Meaning:
+- cx, cy = Center coordinates
+- r = Radius (distance from center to edge)
+- Area = π × r² = 3.14159 × 25² = 1963.5 square pixels
+- Circumference = 2 × π × r = 157.08 pixels
+
+### 3. LINE <line>
+<line x1="10" y1="10" x2="100" y2="100" stroke="black" stroke-width="2"/>
+
+Mathematical Meaning:
+- (x1, y1) = Starting point
+- (x2, y2) = Ending point
+- Length = √[(x2-x1)² + (y2-y1)²] = √[(90)² + (90)²] = 127.28 pixels
+- Slope = (y2-y1)/(x2-x1) = 90/90 = 1 (45° angle)
+
+### 4. POLYLINE <polyline> - THE WIRE DRAWER!
+<polyline points="10,10 50,50 100,30 150,80" fill="none" stroke="blue"/>
+
+## HOW POLYLINES ARE DRAWN - STEP BY STEP
+
+Think of a polyline as a pen that draws on paper WITHOUT LIFTING UP!
+
+### The Drawing Process:
+
+**Step 1: Start Position**
+points="10,10 ..."
+- Pen moves to coordinate (10, 10) - X=10, Y=10
+- This is your starting point
+- Pen is DOWN and ready to draw
+
+**Step 2: First Line Segment**
+points="10,10 50,50 ..."
+- From current position (10,10), draw a line to (50,50)
+- The pen physically draws from point A to point B
+- Creates a diagonal line going RIGHT and DOWN
+- Distance: √[(50-10)² + (50-10)²] = √[40² + 40²] = 56.57 pixels
+
+Visual:
+    (10,10) ●
+            ╲
+             ╲  This line is drawn!
+              ╲
+               ● (50,50)
+
+**Step 3: Second Line Segment**
+points="10,10 50,50 100,30 ..."
+- Pen is NOW at (50,50) - this becomes the new starting point
+- Draw from (50,50) to (100,30)
+- Going RIGHT (50→100) and UP (50→30)
+- Distance: √[(100-50)² + (30-50)²] = √[50² + 20²] = 53.85 pixels
+
+Visual:
+               ╱ ● (100,30)
+              ╱
+    (10,10) ●╱
+            ╲
+             ╲
+              ● (50,50)
+
+**Step 4: Third Line Segment**
+points="10,10 50,50 100,30 150,80"
+- Pen is NOW at (100,30)
+- Draw from (100,30) to (150,80)
+- Going RIGHT (100→150) and DOWN (30→80)
+- Distance: √[(150-100)² + (80-30)²] = √[50² + 50²] = 70.71 pixels
+
+Final Complete Drawing:
+               ╱ ● (100,30)
+              ╱   ╲
+    (10,10) ●      ╲
+            ╲       ╲
+             ╲       ● (150,80)
+              ● (50,50)
+
+### Key Properties:
+- Points are pairs: (x1,y1) (x2,y2) (x3,y3) ...
+- CONTINUOUS: Pen never lifts between points
+- ORDER MATTERS: Points are connected in sequence
+- Each segment shares endpoints: End of segment 1 = Start of segment 2
+
+### Total Length Calculation:
+Segment 1: (10,10) → (50,50)   = 56.57 px
+Segment 2: (50,50) → (100,30)  = 53.85 px
+Segment 3: (100,30) → (150,80) = 70.71 px
+────────────────────────────────────────
+Total polyline length = 181.13 pixels
+
+### Real-World Circuit Example:
+
+Let's say you're drawing a wire in an electrical diagram:
+
+<polyline points="100,50 200,50 200,150 300,150" stroke="red" stroke-width="2"/>
+
+This draws:
+1. START at (100,50)
+2. Horizontal line RIGHT to (200,50)   ────
+3. Vertical line DOWN to (200,150)        │
+4. Horizontal line RIGHT to (300,150)     ────
+
+Visual Result:
+(100,50) ────────── (200,50)
+                        │
+                        │ (wire going down)
+                        │
+                    (200,150) ────────── (300,150)
+
+This is EXACTLY how wires are drawn in your SVG diagrams! 
+- Horizontal segments connect blocks side-by-side
+- Vertical segments connect blocks top-to-bottom
+- All in ONE continuous polyline (no gaps!)
+
+### Common Patterns in Your SVGs:
+
+**Pattern 1: Right-Angle Wire (L-shape)**
+<polyline points="50,50 150,50 150,150" stroke="blue"/>
+Draws: ─────┐
+            │ (90° turn)
+            │
+
+**Pattern 2: Staircase Wire (Multiple turns)**
+<polyline points="50,50 100,50 100,100 150,100 150,150" stroke="green"/>
+Draws: ────┐
+           │
+           └────┐
+                │
+
+**Pattern 3: Direct Diagonal Connection**
+<polyline points="50,50 200,200" stroke="black"/>
+Draws: ╲ (straight diagonal line)
+
+### Why Polylines Matter for Our Algorithm:
+
+We use polylines to detect CONNECTION BOXES because:
+1. Polylines = wires/connections in the diagram
+2. If a polyline TOUCHES a small box → That box is a connection point
+3. Connection points should be REMOVED (filled black)
+4. We check EVERY point in the polyline to see if it's within 10 pixels of a box edge
+
+### Mathematical Check - Is Polyline Connected to Box?
+
+Box: (100, 100) with width=50, height=50
+So box edges are:
+- Top edge: y=100, from x=100 to x=150
+- Bottom edge: y=150, from x=100 to x=150
+- Left edge: x=100, from y=100 to y=150
+- Right edge: x=150, from y=100 to y=150
+
+Polyline point: (125, 98)
+
+Check distance to each edge:
+- To top edge (y=100): |98 - 100| = 2 pixels ✓ TOUCHING!
+- To bottom edge (y=150): |98 - 150| = 52 pixels ✗ Too far
+- To left edge (x=100): |125 - 100| = 25 pixels ✗ Too far
+- To right edge (x=150): |125 - 150| = 25 pixels ✗ Too far
+
+Result: Polyline touches the TOP edge → Box is connected!
+
+### Fill vs Stroke (Important!):
+
+<polyline points="..." fill="none" stroke="blue"/>
+                       ^^^^^^^^^    ^^^^^^^^^^^
+                       No interior  Blue outline
+                       color        (the wire)
+
+- **fill="none"**: Polyline is just a LINE, no filled area
+- **stroke="blue"**: The line itself is blue colored
+- **stroke-width="2"**: Line thickness is 2 pixels
+
+If you DON'T set fill="none", polyline might create filled polygons!
+
+### 5. PATH <path> - The Most Powerful!
+<path d="M 10,10 L 50,50 L 100,30 Z" fill="yellow" stroke="black"/>
+
+The "d" attribute is a mini-language for drawing:
+- M x,y = Move to position (lift pen, move, put pen down)
+- L x,y = Line to position
+- H x = Horizontal line to x
+- V y = Vertical line to y
+- C = Cubic Bezier curve
+- Q = Quadratic Bezier curve
+- A = Arc (part of ellipse/circle)
+- Z = Close path (draw line back to start)
+
+Example: M 0,0 L 100,0 L 100,100 L 0,100 Z
+Translation: "Move to (0,0), draw line to (100,0), then to (100,100), then to (0,100), close back to start"
+Result: A 100×100 square!
+
+## ═══════════════════════════════════════════════════════════════════════════
+## PART 4: GROUPING & ORGANIZATION - <g> Tag
+## ═══════════════════════════════════════════════════════════════════════════
+
+### Why use <g> (group)?
+Groups multiple shapes together, like putting items in a folder
+
+<g id="functional_block">
+    <rect x="10" y="10" width="200" height="100"/>
+    <text x="110" y="60">Input Block</text>
+</g>
+
+Benefits:
+- Apply transforms to entire group at once
+- Organize related shapes
+- Add ID for easy reference
+- Inherit properties (stroke, fill, etc.)
+
+## ═══════════════════════════════════════════════════════════════════════════
+## PART 5: TRANSFORMS - Moving, Rotating, Scaling
+## ═══════════════════════════════════════════════════════════════════════════
+
+### Transform Types:
+
+1. TRANSLATE (Move)
+<rect x="10" y="10" width="50" height="50" transform="translate(100, 50)"/>
+
+Math: New position = (x + tx, y + ty)
+Original: (10, 10)
+After translate(100, 50): (10+100, 10+50) = (110, 60)
+
+2. SCALE (Resize)
+<rect x="10" y="10" width="50" height="50" transform="scale(2)"/>
+
+Math: New size = original × scale factor
+Width: 50 × 2 = 100
+Height: 50 × 2 = 100
+
+3. ROTATE (Turn)
+<rect x="50" y="50" width="40" height="40" transform="rotate(45 70 70)"/>
+
+Math: Rotate 45 degrees around point (70, 70)
+- Angle in degrees (not radians!)
+- Rotation point is center of rotation
+
+4. MATRIX (All in one)
+transform="matrix(a, b, c, d, e, f)"
+
+Matrix multiplication for each point (x, y):
+x' = a×x + c×y + e
+y' = b×x + d×y + f
+
+Standard identity matrix (no change):
+matrix(1, 0, 0, 1, 0, 0)
+       │  │  │  │  │  │
+       │  │  │  │  │  └─ Vertical shift (translate Y)
+       │  │  │  │  └──── Horizontal shift (translate X)
+       │  │  │  └──────── Vertical scale
+       │  │  └──────────── Horizontal skew
+       │  └──────────────── Vertical skew
+       └──────────────────── Horizontal scale
+
+### Combining Transforms:
+<rect transform="translate(50,50) rotate(45) scale(2)"/>
+
+Applied RIGHT TO LEFT (like nested functions):
+1. First: scale by 2
+2. Second: rotate 45°
+3. Third: translate by (50,50)
+
+## ═══════════════════════════════════════════════════════════════════════════
+## PART 6: TEXT ELEMENTS
+## ═══════════════════════════════════════════════════════════════════════════
+
+<text x="100" y="50" font-size="14" fill="black">Hello World</text>
+
+Key Properties:
+- x, y = Position (usually bottom-left of first character)
+- font-size = Height of text in pixels
+- text-anchor = "start" | "middle" | "end" (horizontal alignment)
+
+Why important for our algorithm?
+We check if text is INSIDE or NEAR shapes to protect labeled boxes!
+
+Proximity Check:
+Text at (100, 50)
+Shape at (95, 45) with width=50, height=20
+
+Is text near? 
+- Distance from text to top edge = |50 - 45| = 5 pixels < 10 ✓ YES!
+- Text X within shape? 95 ≤ 100 ≤ 145 ✓ YES!
+- Conclusion: Text is near this shape → DON'T DELETE IT!
+
+## ═══════════════════════════════════════════════════════════════════════════
+## PART 7: CLIPPING & MASKING
+## ═══════════════════════════════════════════════════════════════════════════
+
+### clipPath - Cut out shapes
+<defs>
+    <clipPath id="myClip">
+        <rect x="0" y="0" width="200" height="200"/>
+    </clipPath>
+</defs>
+<circle cx="100" cy="100" r="150" clip-path="url(#myClip)"/>
+
+Think: Cookie cutter!
+- Circle wants to be radius 150
+- clipPath says "only show what's inside the 200×200 rectangle"
+- Result: Quarter circle visible
+
+## ═══════════════════════════════════════════════════════════════════════════
+## PART 8: REAL-WORLD EXAMPLE FROM YOUR FILES
+## ═══════════════════════════════════════════════════════════════════════════
+
+Let's decode a typical shape from your SVG:
+
+<g transform="matrix(1 0 0 -1 0 850)">
+    <g id="TanBlk_input">
+        <path d="M 322 25 L 322 800 L 322 800 L 322 25 Z" 
+              fill="none" stroke="black" stroke-width="2"/>
+        <text x="322" y="15" font-size="12">TanBlk_input</text>
+    </g>
+</g>
+
+Breaking it down:
+
+1. Outer <g transform="matrix(1 0 0 -1 0 850)">
+   - Matrix: (1, 0, 0, -1, 0, 850)
+   - a=1, b=0, c=0, d=-1, e=0, f=850
+   - This FLIPS Y-axis! (d=-1 means vertical flip)
+   - Then shifts up by 850 pixels
+   
+   Math for point (322, 25):
+   x' = 1×322 + 0×25 + 0 = 322
+   y' = 0×322 + (-1)×25 + 850 = 825
+
+2. Inner <g id="TanBlk_input">
+   - Just a container with ID for reference
+   - No transform, so coordinates pass through
+
+3. <path d="M 322 25 L 322 800 L 322 800 L 322 25 Z">
+   - M 322 25: Move to (322, 25)
+   - L 322 800: Line to (322, 800)
+   - L 322 800: Line to same point (redundant!)
+   - L 322 25: Line back to (322, 25)
+   - Z: Close path
+   
+   Result: A VERTICAL LINE from Y=25 to Y=800 at X=322
+   Length = |800 - 25| = 775 pixels
+
+4. <text x="322" y="15">
+   - Text label positioned at (322, 15)
+   - 10 pixels ABOVE the line start (25 - 15 = 10)
+   - Our algorithm detects: "Text within 10px of shape → PROTECT!"
+
+## ═══════════════════════════════════════════════════════════════════════════
+## PART 9: SHAPE DETECTION LOGIC - COMPLETE ALGORITHM
+## ═══════════════════════════════════════════════════════════════════════════
+
+### OVERVIEW: What is Shape Detection?
+
+**Goal:** Automatically identify and remove CONNECTION BOXES from SVG diagrams
+**Keep:** Text labels, functional blocks, page borders, wires/polylines
+**Remove:** Small rectangles that serve as connection points between wires
+
+Think of it like cleaning up a circuit board:
+- Keep the chips (functional blocks)
+- Keep the labels ("5V", "Ground", etc.)
+- Remove the tiny solder points where wires meet
+
+## ═══════════════════════════════════════════════════════════════════════════
+## THE COMPLETE DETECTION PIPELINE - 7 STAGES
+## ═══════════════════════════════════════════════════════════════════════════
+
+┌─────────────────────────────────────────────────────────────────────────┐
+│  INPUT: SVG file with 812 shapes                                        │
+└─────────────────────────────────────────────────────────────────────────┘
+                              │
+                              ▼
+┌─────────────────────────────────────────────────────────────────────────┐
+│  STAGE 1: Find All Shapes                                               │
+│  ─────────────────────────                                              │
+│  • Scan for <rect>, <path>, <circle>, <ellipse>                         │
+│  • Parse coordinates: x, y, width, height                               │
+│  • Apply transforms (translate, rotate, scale, matrix)                  │
+│  • Calculate ABSOLUTE positions after all transforms                    │
+│  Result: 812 shapes with real coordinates                               │
+└─────────────────────────────────────────────────────────────────────────┘
+                              │
+                              ▼
+┌─────────────────────────────────────────────────────────────────────────┐
+│  STAGE 2: Find Page Border                                              │
+│  ──────────────────────────                                             │
+│  • Calculate area for each shape: Area = width × height                 │
+│  • Find shape with LARGEST area                                         │
+│  • This is the page border/canvas                                       │
+│  Example: 663×850 = 563,550 px² (largest!)                              │
+│  Result: Page border identified                                         │
+└─────────────────────────────────────────────────────────────────────────┘
+                              │
+                              ▼
+┌─────────────────────────────────────────────────────────────────────────┐
+│  STAGE 3: Filter Large Containers                                       │
+│  ─────────────────────────────                                          │
+│  • Skip page border itself                                              │
+│  • Skip shapes > 80% of page width OR height                            │
+│  Formula: IF width > (page_width × 0.8) OR                              │
+│              height > (page_height × 0.8)                                │
+│           THEN skip (it's a container/border)                           │
+│  Example: Shape 600×700 in page 663×850                                 │
+│           600/663 = 90.5% > 80% → SKIP!                                 │
+│  Result: ~223 large containers filtered out                             │
+└─────────────────────────────────────────────────────────────────────────┘
+                              │
+                              ▼
+┌─────────────────────────────────────────────────────────────────────────┐
+│  STAGE 4: Filter Tiny Elements                                          │
+│  ──────────────────────────                                             │
+│  • Skip extremely small shapes (artifacts, dots)                        │
+│  Formula: IF width < 3 AND height < 3                                   │
+│           THEN skip (too small to matter)                               │
+│  Example: Shape 1×1 pixel → Skip (probably a rendering dot)             │
+│  Result: Tiny noise filtered out                                        │
+└─────────────────────────────────────────────────────────────────────────┘
+                              │
+                              ▼
+┌─────────────────────────────────────────────────────────────────────────┐
+│  STAGE 5: Check Polyline Connections (CRITICAL!)                        │
+│  ────────────────────────────────────────                               │
+│  • Find ALL polylines in SVG                                            │
+│  • For each shape, check if ANY polyline touches it                     │
+│  • Dynamic tolerance: τ = max(10, min(width, height) × 0.1)             │
+│  • Check distance from polyline points to shape edges                   │
+│  Formula: distance = |point_coord - edge_coord|                         │
+│           IF distance ≤ τ THEN connected!                               │
+│  Example: Shape at (100,100), size 50×50                                │
+│           Polyline point at (125, 98)                                   │
+│           Distance to top: |98-100| = 2px < 10px → CONNECTED!           │
+│  Result: Only shapes WITH connections continue                          │
+└─────────────────────────────────────────────────────────────────────────┘
+                              │
+                              ▼
+┌─────────────────────────────────────────────────────────────────────────┐
+│  STAGE 6: Text Protection Filter                                        │
+│  ────────────────────────────                                           │
+│  • Find ALL text elements: <text>                                       │
+│  • For each shape, check TWO conditions:                                │
+│                                                                          │
+│  Condition A: Centered Text (middle 60% area)                           │
+│    inner_margin_x = width × 0.2                                         │
+│    inner_margin_y = height × 0.2                                        │
+│    IF (x + inner_margin_x ≤ text_x ≤ x + width - inner_margin_x)       │
+│    AND (y + inner_margin_y ≤ text_y ≤ y + height - inner_margin_y)     │
+│    THEN skip (text is inside shape)                                     │
+│                                                                          │
+│  Condition B: Proximity Text (within 10px above/below)                  │
+│    vertical_tolerance = 10 pixels                                       │
+│    horizontal_margin = 5 pixels                                         │
+│    IF (|text_y - y| ≤ 10 OR |text_y - (y+height)| ≤ 10)                │
+│    AND (x - 5 ≤ text_x ≤ x + width + 5)                                │
+│    THEN skip (text is near shape)                                       │
+│                                                                          │
+│  Example: Text at (322, 15), Shape at (322, 25)                         │
+│           Distance: |15-25| = 10px → PROTECTED!                         │
+│  Result: ~30 shapes with text labels protected                          │
+└─────────────────────────────────────────────────────────────────────────┘
+                              │
+                              ▼
+┌─────────────────────────────────────────────────────────────────────────┐
+│  STAGE 7: Major Container Detection                                     │
+│  ───────────────────────────────                                        │
+│  • Check if shape is a LARGE container with many shapes inside          │
+│  • Only check shapes > 250px in BOTH dimensions                         │
+│  • Count shapes completely inside (with 20px margin)                    │
+│                                                                          │
+│  Algorithm:                                                              │
+│    IF width > 250 AND height > 250 THEN                                 │
+│      contained_count = 0                                                 │
+│      FOR each other_shape:                                               │
+│        IF other_shape is inside this shape (with 20px margin):          │
+│          containment_check:                                              │
+│            x + 20 ≤ other_x                                              │
+│            other_x + other_width ≤ x + width - 20                       │
+│            y + 20 ≤ other_y                                              │
+│            other_y + other_height ≤ y + height - 20                     │
+│        AND (other_width > 10 OR other_height > 10):                     │
+│          contained_count += 1                                            │
+│          IF contained_count ≥ 10:                                        │
+│            THEN skip (major functional block container)                 │
+│                                                                          │
+│  Example: Outer block 300×400 containing 12 smaller shapes              │
+│           → PROTECTED (functional container)                             │
+│  Result: True functional blocks preserved                               │
+└─────────────────────────────────────────────────────────────────────────┘
+                              │
+                              ▼
+┌─────────────────────────────────────────────────────────────────────────┐
+│  OUTPUT: Shapes to Remove (Connection Boxes)                            │
+│  ────────────────────────────────────────                               │
+│  • All shapes that PASSED all 7 stages                                  │
+│  • These are small/medium boxes with polyline connections               │
+│  • No text labels, not containers, not borders                          │
+│  • Action: Fill with black color                                        │
+│  Result: ~500-550 connection boxes identified for removal               │
+└─────────────────────────────────────────────────────────────────────────┘
+
+## ═══════════════════════════════════════════════════════════════════════════
+## DETAILED MATHEMATICS - Each Stage Explained
+## ═══════════════════════════════════════════════════════════════════════════
+
+### How we detect connection boxes:
+
+1. Calculate Bounding Box:
+   For path: M 10,10 L 50,30 L 20,60
+   
+   X values: [10, 50, 20]
+   Y values: [10, 30, 60]
+   
+   Bounding box:
+   x_min = min(10, 50, 20) = 10
+   y_min = min(10, 30, 60) = 10
+   x_max = max(10, 50, 20) = 50
+   y_max = max(10, 30, 60) = 60
+   
+   Width = x_max - x_min = 50 - 10 = 40
+   Height = y_max - y_min = 60 - 10 = 50
+
+2. Check Connection to Polyline:
+   Shape: Rectangle at (100, 100) with width=50, height=50
+   Polyline point: (125, 98)
+   
+   Dynamic tolerance: τ = max(10, min(50, 50) × 0.1) = max(10, 5) = 10 pixels
+   
+   Distance checks:
+   - To top edge (y=100): |98 - 100| = 2 pixels < 10 ✓ CONNECTED!
+   - To left edge (x=100): |125 - 100| = 25 pixels > 10 ✗
+   - To right edge (x=150): |125 - 150| = 25 pixels > 10 ✗
+   - To bottom edge (y=150): |98 - 150| = 52 pixels > 10 ✗
+   
+   Result: Polyline touches top edge → Shape has connection!
+
+3. Area Calculation (for page border detection):
+   Rectangle: 663 × 850 pixels
+   Area = 663 × 850 = 563,550 square pixels
+   
+   Other shape: 100 × 100 pixels
+   Area = 100 × 100 = 10,000 square pixels
+   
+   563,550 > 10,000 → First rectangle is page border!
+
+4. Percentage Calculation (for large container filter):
+   Page: 663 × 850
+   Shape: 600 × 700
+   
+   Width ratio: 600/663 = 0.905 = 90.5% > 80% ✓ TOO LARGE!
+   Height ratio: 700/850 = 0.823 = 82.3% > 80% ✓ TOO LARGE!
+   
+   Conclusion: This is a container/border, not a connection box → SKIP IT!
+
+5. Containment Check (for nested shapes):
+   Outer box: (10, 10) to (260, 260)  [width=250, height=250]
+   Inner box: (50, 50) to (70, 70)    [width=20, height=20]
+   
+   Margin = 20 pixels
+   
+   Check if inner is inside outer with margin:
+   - Left: 10 + 20 = 30 ≤ 50 ✓
+   - Right: 50 + 20 = 70 ≤ 260 - 20 = 240 ✓
+   - Top: 10 + 20 = 30 ≤ 50 ✓
+   - Bottom: 50 + 20 = 70 ≤ 260 - 20 = 240 ✓
+   
+   Inner box is CONTAINED!
+   
+   Count contained shapes: 1, 2, 3, ... up to 12
+   If count ≥ 10 → Outer box is MAJOR CONTAINER → PROTECT IT!
+
+## ═══════════════════════════════════════════════════════════════════════════
+## PART 10: COMMON PATTERNS IN YOUR SVG FILES
+## ═══════════════════════════════════════════════════════════════════════════
+
+### Pattern 1: Vertical/Horizontal Lines (Boundaries)
+<path d="M 322 25 L 322 800" stroke="black"/>
+- Straight vertical line (X constant)
+- Start: (322, 25)
+- End: (322, 800)
+- Purpose: Block boundary or separator
+
+### Pattern 2: Connection Boxes (Small Rectangles)
+<rect x="384" y="55" width="50" height="56" fill="white" stroke="black"/>
+- Small box (50×56 pixels)
+- Usually has polylines connected to edges
+- Purpose: Connection interface point
+- ACTION: REMOVE (fill black)
+
+### Pattern 3: Functional Blocks (Large Rectangles)
+<rect x="50" y="50" width="300" height="400" fill="lightblue" stroke="black"/>
+- Large box (300×400 pixels)
+- Contains many smaller shapes inside
+- Has text labels
+- Purpose: Main functional component
+- ACTION: KEEP (protected as major container)
+
+### Pattern 4: Signal Names (Text Labels)
+<text x="100" y="50" font-size="10">SignalName_123</text>
+- Small text positioned near shapes
+- Purpose: Label for wires or blocks
+- ACTION: PROTECT the shape near this text
+
+### Pattern 5: Polyline Connections (Wires)
+<polyline points="100,50 150,50 150,100 200,100" fill="none" stroke="blue"/>
+- Multi-segment line connecting blocks
+- Often has 90° angles (horizontal → vertical)
+- Purpose: Signal flow or connection
+- ACTION: Keep polyline, but remove boxes it touches
+
+## ═══════════════════════════════════════════════════════════════════════════
+## PART 11: FINDING MIDPOINTS - Center of Any Shape
+## ═══════════════════════════════════════════════════════════════════════════
+
+### Why Find Midpoints?
+- Place text labels at the center of boxes
+- Check if text is in the middle 60% of a shape (our algorithm!)
+- Calculate connection points
+- Position graphics symmetrically
+
+### MIDPOINT FORMULAS BY SHAPE TYPE:
+
+## ─────────────────────────────────────────────────────────────────────────
+## 1. RECTANGLE <rect>
+## ─────────────────────────────────────────────────────────────────────────
+
+<rect x="100" y="50" width="80" height="60"/>
+
+Formula:
+Midpoint_X = x + (width / 2)
+Midpoint_Y = y + (height / 2)
+
+Calculation:
+Midpoint_X = 100 + (80 / 2) = 100 + 40 = 140
+Midpoint_Y = 50 + (60 / 2) = 50 + 30 = 80
+
+Midpoint = (140, 80) ← CENTER of rectangle
+
+Visual:
+(100,50) ┌──────────────┐
+         │              │
+         │      ● (140,80) ← MIDPOINT
+         │              │
+         └──────────────┘ (180,110)
+
+Why this works:
+- Rectangle spans from x to x+width
+- Middle X = starting X + half the width
+- Same logic for Y direction
+
+## ─────────────────────────────────────────────────────────────────────────
+## 2. CIRCLE <circle>
+## ─────────────────────────────────────────────────────────────────────────
+
+<circle cx="150" cy="200" r="50"/>
+
+Formula:
+Midpoint_X = cx  (already the center X!)
+Midpoint_Y = cy  (already the center Y!)
+
+Calculation:
+Midpoint = (150, 200) ← That's it! Circle already gives you center!
+
+Visual:
+             ╱─────╲
+           ╱         ╲
+          │     ●     │ ← (150, 200) = center
+           ╲         ╱
+             ╲─────╱
+
+## ─────────────────────────────────────────────────────────────────────────
+## 3. LINE <line>
+## ─────────────────────────────────────────────────────────────────────────
+
+<line x1="50" y1="100" x2="150" y2="200"/>
+
+Formula (Midpoint of Line Segment):
+Midpoint_X = (x1 + x2) / 2
+Midpoint_Y = (y1 + y2) / 2
+
+Calculation:
+Midpoint_X = (50 + 150) / 2 = 200 / 2 = 100
+Midpoint_Y = (100 + 200) / 2 = 300 / 2 = 150
+
+Midpoint = (100, 150) ← CENTER point of the line
+
+Visual:
+(50,100) ●
+          ╲
+           ╲
+            ● (100,150) ← MIDPOINT
+             ╲
+              ╲
+               ● (150,200)
+
+## ─────────────────────────────────────────────────────────────────────────
+## 4. POLYLINE <polyline> - Multiple Segments!
+## ─────────────────────────────────────────────────────────────────────────
+
+<polyline points="10,10 50,50 100,30 150,80"/>
+
+### Method 1: Midpoint of Bounding Box (Simple!)
+
+Step 1: Find bounding box
+X values: [10, 50, 100, 150]
+Y values: [10, 50, 30, 80]
+
+x_min = 10,  x_max = 150
+y_min = 10,  y_max = 80
+
+Step 2: Calculate midpoint of bounding box
+Midpoint_X = (x_min + x_max) / 2 = (10 + 150) / 2 = 80
+Midpoint_Y = (y_min + y_max) / 2 = (10 + 80) / 2 = 45
+
+Midpoint = (80, 45) ← CENTER of the area containing polyline
+
+### Method 2: Geometric Center (Accurate!)
+
+For more accurate center (average of all points):
+
+Formula:
+Midpoint_X = (x1 + x2 + x3 + ... + xn) / n
+Midpoint_Y = (y1 + y2 + y3 + ... + yn) / n
+
+Calculation:
+Midpoint_X = (10 + 50 + 100 + 150) / 4 = 310 / 4 = 77.5
+Midpoint_Y = (10 + 50 + 30 + 80) / 4 = 170 / 4 = 42.5
+
+Midpoint = (77.5, 42.5) ← AVERAGE position of all points
+
+Visual:
+               ╱ ● (100,30)
+              ╱   ╲
+    (10,10) ●  ⊗   ╲      ⊗ = Midpoint (77.5, 42.5)
+            ╲       ╲
+             ╲       ● (150,80)
+              ● (50,50)
+
+## ─────────────────────────────────────────────────────────────────────────
+## 5. PATH <path> - The Complex One!
+## ─────────────────────────────────────────────────────────────────────────
+
+<path d="M 10,10 L 100,10 L 100,100 L 10,100 Z"/>
+
+### Method: Extract all points, then find bounding box
+
+Step 1: Parse the path commands
+M 10,10   → Point (10, 10)
+L 100,10  → Point (100, 10)
+L 100,100 → Point (100, 100)
+L 10,100  → Point (10, 100)
+Z         → Close to start (10, 10) - already counted
+
+Step 2: Find bounding box
+X values: [10, 100, 100, 10]
+Y values: [10, 10, 100, 100]
+
+x_min = 10,  x_max = 100
+y_min = 10,  y_max = 100
+
+Step 3: Calculate midpoint
+Midpoint_X = (10 + 100) / 2 = 55
+Midpoint_Y = (10 + 100) / 2 = 55
+
+Midpoint = (55, 55) ← CENTER of path
+
+Visual (this path is a square):
+(10,10) ┌──────────┐ (100,10)
+        │          │
+        │    ● (55,55) ← MIDPOINT
+        │          │
+(10,100)└──────────┘ (100,100)
+
+## ═══════════════════════════════════════════════════════════════════════════
+## PRACTICAL EXAMPLE: OUR ALGORITHM'S TEXT CHECK
+## ═══════════════════════════════════════════════════════════════════════════
+
+### Checking if text is in the MIDDLE 60% of a shape:
+
+Shape: <rect x="100" y="50" width="80" height="60"/>
+Text:  <text x="135" y="75">Label</text>
+
+Step 1: Find shape boundaries
+x_start = 100,  x_end = 100 + 80 = 180
+y_start = 50,   y_end = 50 + 60 = 110
+
+Step 2: Calculate INNER 60% area (20% margin on each side)
+inner_margin_x = 80 × 0.2 = 16
+inner_margin_y = 60 × 0.2 = 12
+
+Inner area X: 100 + 16 = 116  to  180 - 16 = 164
+Inner area Y: 50 + 12 = 62    to  110 - 12 = 98
+
+Step 3: Check if text (135, 75) is inside inner area
+X check: 116 ≤ 135 ≤ 164  ✓ YES!
+Y check: 62 ≤ 75 ≤ 98     ✓ YES!
+
+Result: Text is in the middle 60% → PROTECT this shape!
+
+Visual:
+(100,50) ┌────────────────────┐
+         │╔══════════════════╗│ ← Inner 60% area
+         │║                  ║│
+         │║  ● Text (135,75) ║│
+         │║                  ║│
+         │╚══════════════════╝│
+         └────────────────────┘ (180,110)
+
+## ═══════════════════════════════════════════════════════════════════════════
+## MIDPOINT WITH TRANSFORMS - The Tricky Part!
+## ═══════════════════════════════════════════════════════════════════════════
+
+If shape has transform, you must apply it FIRST, then find midpoint!
+
+<rect x="0" y="0" width="100" height="50" transform="translate(50, 30)"/>
+
+Step 1: Apply transform to all corners
+Original corners:
+(0, 0), (100, 0), (100, 50), (0, 50)
+
+After translate(50, 30):
+(0+50, 0+30) = (50, 30)
+(100+50, 0+30) = (150, 30)
+(100+50, 50+30) = (150, 80)
+(0+50, 50+30) = (50, 80)
+
+Step 2: Find midpoint of TRANSFORMED shape
+Midpoint_X = (50 + 150) / 2 = 100
+Midpoint_Y = (30 + 80) / 2 = 55
+
+Transformed Midpoint = (100, 55)
+
+Compare to WITHOUT transform:
+Original Midpoint = (50, 25)  ← Wrong!
+Correct Midpoint = (100, 55)  ← After transform!
+
+### Matrix Transform Example:
+
+<rect x="0" y="0" width="100" height="50" transform="matrix(1, 0, 0, 1, 50, 30)"/>
+                                                           │  │  │  │  │   │
+                                                           │  │  │  │  │   └─ Translate Y = 30
+                                                           │  │  │  │  └──── Translate X = 50
+                                                           └──┴──┴──┴──────── Identity (no scale/rotate)
+
+For each point (x, y):
+x' = 1×x + 0×y + 50 = x + 50
+y' = 0×x + 1×y + 30 = y + 30
+
+Original midpoint: (50, 25)
+After transform: (50+50, 25+30) = (100, 55) ✓ Same as translate!
+
+## ═══════════════════════════════════════════════════════════════════════════
+## PYTHON CODE EXAMPLES
+## ═══════════════════════════════════════════════════════════════════════════
+
+### Rectangle Midpoint:
+```python
+def get_rect_midpoint(x, y, width, height):
+    midpoint_x = x + (width / 2)
+    midpoint_y = y + (height / 2)
+    return (midpoint_x, midpoint_y)
+
+# Example:
+mid = get_rect_midpoint(100, 50, 80, 60)
+print(mid)  # Output: (140.0, 80.0)
+```
+
+### Bounding Box Midpoint (works for any shape!):
+```python
+def get_bounding_box_midpoint(points):
+    """
+    points = list of (x, y) tuples
+    Example: [(10, 10), (100, 50), (50, 100)]
+    """
+    x_coords = [p[0] for p in points]
+    y_coords = [p[1] for p in points]
+    
+    x_min, x_max = min(x_coords), max(x_coords)
+    y_min, y_max = min(y_coords), max(y_coords)
+    
+    midpoint_x = (x_min + x_max) / 2
+    midpoint_y = (y_min + y_max) / 2
+    
+    return (midpoint_x, midpoint_y)
+
+# Example:
+points = [(10, 10), (50, 50), (100, 30), (150, 80)]
+mid = get_bounding_box_midpoint(points)
+print(mid)  # Output: (80.0, 45.0)
+```
+
+### Average Point Midpoint:
+```python
+def get_average_midpoint(points):
+    """More accurate geometric center"""
+    n = len(points)
+    sum_x = sum(p[0] for p in points)
+    sum_y = sum(p[1] for p in points)
+    
+    midpoint_x = sum_x / n
+    midpoint_y = sum_y / n
+    
+    return (midpoint_x, midpoint_y)
+
+# Example:
+points = [(10, 10), (50, 50), (100, 30), (150, 80)]
+mid = get_average_midpoint(points)
+print(mid)  # Output: (77.5, 42.5)
+```
+
+## ═══════════════════════════════════════════════════════════════════════════
+## DEBUGGING TIPS - How to Read Your SVG
+## ═══════════════════════════════════════════════════════════════════════════
+
+### Quick Visual Recognition:
+
+1. Is it a CONTAINER?
+   - width > 250 AND height > 250 → Likely yes
+   - Check: Does it contain 10+ other shapes?
+
+2. Is it a CONNECTION BOX?
+   - Small/medium size (50-200 pixels)
+   - Has 1-4 polylines touching edges
+   - No text inside or nearby
+
+3. Is it a LABEL?
+   - <text> element
+   - Position close to a shape (within 10 pixels)
+
+4. Is it a BORDER?
+   - Largest shape by area
+   - Usually matches page dimensions
+
+### Mathematical Checks You Can Do:
+
+1. Distance Formula:
+   d = √[(x₂-x₁)² + (y₂-y₁)²]
+   Use to check: How far is point from edge?
+
+2. Point-in-Rectangle Test:
+   Is point (px, py) inside rect (x, y, w, h)?
+   x ≤ px ≤ x+w AND y ≤ py ≤ y+h
+
+3. Overlap Test:
+   Do rect1 and rect2 overlap?
+   NOT (rect1.right < rect2.left OR 
+        rect1.left > rect2.right OR
+        rect1.bottom < rect2.top OR
+        rect1.top > rect2.bottom)
+
+## ═══════════════════════════════════════════════════════════════════════════
+## PART 12: SUMMARY - Key Takeaways
+## ═══════════════════════════════════════════════════════════════════════════
+
+1. SVG is just instructions: "Draw rectangle here, line there"
+2. Coordinates start at (0,0) in top-left
+3. Transforms change positions using matrix math
+4. Our algorithm uses geometry to classify shapes:
+   - Calculate areas, distances, containment
+   - Identify patterns (small+connected = connection box)
+   - Protect based on content (text) and structure (containers)
+
+5. Every number in SVG has meaning:
+   - Position: where to draw
+   - Size: how big
+   - Transform: how to modify
+   - Stroke/fill: how to color
+
+6. Reading SVG is like reading a recipe:
+   - <rect> = "add rectangle"
+   - x="10" = "at position 10"
+   - transform = "but first, move/rotate it"
+
+## ═══════════════════════════════════════════════════════════════════════════
+## PRACTICE EXERCISE
+## ═══════════════════════════════════════════════════════════════════════════
+
+Try to decode this shape yourself:
+
+<g transform="translate(100, 50)">
+    <rect x="0" y="0" width="80" height="60" fill="yellow" stroke="black"/>
+    <polyline points="0,30 -20,30" stroke="blue"/>
+    <text x="40" y="35">Box1</text>
+</g>
+
+Questions:
+1. What is the ACTUAL position of the rectangle after transform?
+2. Where does the polyline connect?
+3. Should this shape be protected (has text)?
+4. Is this a connection box or functional block?
+
+Answers:
+1. Original (0,0), after translate(100,50) → (100, 50)
+2. Polyline connects left edge at y=30+50=80, extends to x=100-20=80
+3. YES - has text "Box1" at center of rectangle
+4. Small size (80×60) but HAS TEXT → Protected functional element
+
+═══════════════════════════════════════════════════════════════════════════
+## PART 13: ADVANCED PROBLEMS & SOLUTIONS
+═══════════════════════════════════════════════════════════════════════════
+
+## PROBLEM 1: Vertical Rectangles Going Undetected
+## ───────────────────────────────────────────────────────────────────────
+
+### The Problem:
+Sometimes vertical rectangles (thin, tall shapes) are NOT detected as connection boxes
+even though they have polyline connections.
+
+Example:
+<rect x="100" y="50" width="5" height="200" stroke="black"/>
+      │                    │       │
+      │                    │       └─ Very tall (200px)
+      │                    └─────────── Very thin (5px)
+      └──────────────────────────────── Vertical rectangle
+
+**Why it might be missed:**
+1. **Aspect ratio too extreme**: width/height = 5/200 = 0.025 (very thin line)
+2. **Mistaken for decoration**: Looks like a separator line, not a connection box
+3. **Transform issues**: Parent transforms might make width/height calculations wrong
+4. **Tolerance mismatch**: Connection tolerance might be too small for thin shapes
+
+### SOLUTION 1: Aspect Ratio Detection
+
+Add special handling for thin vertical/horizontal shapes:
+
+```python
+def is_line_like_rectangle(width, height):
+    """
+    Detect if shape is essentially a line (very thin rectangle)
+    """
+    if width == 0 or height == 0:
+        return False
+    
+    aspect_ratio = max(width, height) / min(width, height)
+    
+    # If one dimension is 20x+ larger than the other
+    # Example: 5×200 → 200/5 = 40 → LINE-LIKE!
+    if aspect_ratio > 20:
+        return True
+    
+    return False
+
+# Usage in detection:
+if is_line_like_rectangle(width, height):
+    # Treat as a LINE, not a box
+    # Apply different rules:
+    # - Check if polyline endpoints touch it (not edges)
+    # - Use smaller tolerance (2-3px instead of 10px)
+    # - Likely a separator/boundary, KEEP it
+    should_remove = False
+else:
+    # Normal box detection logic
+    should_remove = check_normal_connection_box(shape)
+```
+
+### SOLUTION 2: Normalize Dimensions After Transform
+
+Problem: Transforms can make a 5×200 rectangle appear as 200×5 (rotated 90°)
+
+```python
+def get_normalized_dimensions(shape):
+    """
+    Get actual width/height after applying all transforms
+    """
+    # Get all 4 corners
+    corners = [
+        (x, y),                    # Top-left
+        (x + width, y),            # Top-right
+        (x + width, y + height),   # Bottom-right
+        (x, y + height)            # Bottom-left
+    ]
+    
+    # Apply transform matrix to each corner
+    transformed_corners = []
+    for corner in corners:
+        new_x = matrix_a * corner[0] + matrix_c * corner[1] + matrix_e
+        new_y = matrix_b * corner[0] + matrix_d * corner[1] + matrix_f
+        transformed_corners.append((new_x, new_y))
+    
+    # Calculate bounding box of transformed corners
+    x_coords = [c[0] for c in transformed_corners]
+    y_coords = [c[1] for c in transformed_corners]
+    
+    actual_width = max(x_coords) - min(x_coords)
+    actual_height = max(y_coords) - min(y_coords)
+    
+    return actual_width, actual_height
+
+# Usage:
+actual_width, actual_height = get_normalized_dimensions(shape)
+# Now aspect ratio is correct even after rotation!
+```
+
+### SOLUTION 3: Enhanced Tolerance for Thin Shapes
+
+```python
+def calculate_dynamic_tolerance(width, height):
+    """
+    Smaller shapes need smaller tolerance
+    Thin shapes need special handling
+    """
+    min_dimension = min(width, height)
+    max_dimension = max(width, height)
+    
+    # For very thin shapes (line-like)
+    if min_dimension < 10:
+        # Use half the thin dimension (very precise matching)
+        return max(2, min_dimension * 0.5)
+    
+    # For normal shapes
+    # Use 10% of smallest dimension, but at least 10px
+    return max(10, min_dimension * 0.1)
+
+# Examples:
+# Shape 5×200:   tolerance = max(2, 5×0.5) = 2.5px (precise!)
+# Shape 50×60:   tolerance = max(10, 50×0.1) = 10px (normal)
+# Shape 200×300: tolerance = max(10, 200×0.1) = 20px (larger)
+```
+
+## ───────────────────────────────────────────────────────────────────────
+## PROBLEM 2: Shapes with Intermediate Nodes (Nested Connections)
+## ───────────────────────────────────────────────────────────────────────
+
+### The Problem:
+A connection box contains OTHER smaller shapes inside it, making detection complex.
+
+Example Structure:
+```
+┌──────────────────────────┐ ← Outer box (100×100)
+│  ╔═══╗    •──────•       │ ← Inner shapes (small boxes, polyline nodes)
+│  ║ A ║      node1         │
+│  ╚═══╝                    │
+│           ╔═══╗           │
+│           ║ B ║  node2    │
+│           ╚═══╝    •      │
+└──────────────────────────┘
+```
+
+**Questions:**
+1. Should we remove the OUTER box or the INNER shapes?
+2. What if polylines connect to both outer AND inner shapes?
+3. How do we detect "intermediate nodes" vs "functional sub-components"?
+
+### SOLUTION 1: Composite Shape Detection
+
+```python
+def analyze_composite_shape(outer_shape, all_shapes):
+    """
+    Detect if a shape contains intermediate nodes/sub-shapes
+    """
+    contained_shapes = []
+    
+    # Find all shapes inside this one
+    for shape in all_shapes:
+        if is_completely_inside(shape, outer_shape):
+            contained_shapes.append(shape)
+    
+    # Analyze what's inside
+    analysis = {
+        'total_contained': len(contained_shapes),
+        'has_text': any(shape_has_text(s) for s in contained_shapes),
+        'average_size': sum(s.width * s.height for s in contained_shapes) / len(contained_shapes) if contained_shapes else 0,
+        'connection_count': count_polyline_connections(outer_shape)
+    }
+    
+    return analysis, contained_shapes
+
+def decide_removal_strategy(analysis, outer_shape, contained_shapes):
+    """
+    Decide: Remove outer, remove inner, or keep all?
+    """
+    # CASE 1: Few small shapes inside (1-5), no text
+    # → These are intermediate nodes/connection points
+    # → Remove outer box AND inner shapes
+    if analysis['total_contained'] <= 5 and not analysis['has_text']:
+        return 'remove_all'
+    
+    # CASE 2: Many shapes inside (10+)
+    # → Outer is functional container
+    # → Keep outer, analyze inner shapes individually
+    if analysis['total_contained'] >= 10:
+        return 'keep_outer_check_inner'
+    
+    # CASE 3: Contains text
+    # → Functional block with labels
+    # → Keep everything
+    if analysis['has_text']:
+        return 'keep_all'
+    
+    # CASE 4: Medium number (5-10), small average size
+    # → Likely connection box with junction points
+    # → Remove all
+    if analysis['average_size'] < 500:  # Small shapes (e.g., 20×20)
+        return 'remove_all'
+    
+    # Default: Keep outer, check inner
+    return 'keep_outer_check_inner'
+```
+
+### SOLUTION 2: Hierarchical Detection
+
+Process shapes in layers (outside-in):
+
+```python
+def hierarchical_shape_detection(all_shapes):
+    """
+    Detect shapes layer by layer, from outermost to innermost
+    """
+    # Step 1: Calculate containment depth for each shape
+    shape_depths = {}
+    for shape in all_shapes:
+        depth = calculate_containment_depth(shape, all_shapes)
+        shape_depths[shape.id] = depth
+    
+    # Step 2: Group by depth
+    # Depth 0 = Not inside anything (top-level)
+    # Depth 1 = Inside 1 container
+    # Depth 2 = Inside 2 nested containers, etc.
+    layers = {}
+    for shape, depth in shape_depths.items():
+        if depth not in layers:
+            layers[depth] = []
+        layers[depth].append(shape)
+    
+    # Step 3: Process from outermost (depth 0) to innermost
+    shapes_to_remove = []
+    shapes_to_keep = []
+    
+    for depth in sorted(layers.keys()):
+        for shape in layers[depth]:
+            # Check if parent container is being removed
+            parent = find_parent_container(shape, all_shapes)
+            if parent and parent in shapes_to_remove:
+                # Parent is removed → this shape is removed too
+                shapes_to_remove.append(shape)
+                continue
+            
+            # Apply normal detection rules
+            if should_remove_shape(shape):
+                shapes_to_remove.append(shape)
+            else:
+                shapes_to_keep.append(shape)
+    
+    return shapes_to_remove, shapes_to_keep
+
+def calculate_containment_depth(shape, all_shapes):
+    """How many containers is this shape nested inside?"""
+    depth = 0
+    for other in all_shapes:
+        if other != shape and is_completely_inside(shape, other):
+            depth += 1
+    return depth
+```
+
+### SOLUTION 3: Connection Density Analysis
+
+```python
+def analyze_connection_density(shape, polylines):
+    """
+    High connection density = junction box (remove)
+    Low connection density = functional block (keep)
+    """
+    # Count unique polyline connections
+    connected_polylines = set()
+    for polyline in polylines:
+        if polyline_touches_shape(polyline, shape):
+            connected_polylines.add(polyline.id)
+    
+    connection_count = len(connected_polylines)
+    shape_area = shape.width * shape.height
+    
+    # Density = connections per 1000 square pixels
+    density = (connection_count / shape_area) * 1000
+    
+    # High density → Many wires passing through small area → Junction box
+    # Low density → Few wires, large area → Functional block
+    
+    if density > 10:  # More than 10 connections per 1000px²
+        return 'junction_box', connection_count
+    elif density > 5:
+        return 'connection_point', connection_count
+    else:
+        return 'functional_block', connection_count
+
+# Usage:
+box_type, conn_count = analyze_connection_density(shape, polylines)
+
+if box_type == 'junction_box':
+    # Many connections, small area → REMOVE
+    should_remove = True
+elif box_type == 'connection_point':
+    # Medium connections → Check other factors
+    should_remove = not has_text_label(shape)
+else:  # functional_block
+    # Few connections, likely important → KEEP
+    should_remove = False
+```
+
+### SOLUTION 4: Intermediate Node Pattern Recognition
+
+```python
+def detect_intermediate_node_pattern(shape, contained_shapes, polylines):
+    """
+    Pattern: Small circles/boxes inside a larger box, connected by polylines
+    These are circuit junction points → REMOVE ALL
+    """
+    if not contained_shapes:
+        return False
+    
+    # Check for pattern characteristics
+    checks = {
+        'uniform_size': all_similar_size(contained_shapes, tolerance=0.3),
+        'small_elements': all(s.width < 30 and s.height < 30 for s in contained_shapes),
+        'evenly_spaced': check_spacing_regularity(contained_shapes),
+        'interconnected': count_internal_connections(contained_shapes, polylines) > len(contained_shapes)
+    }
+    
+    # If 3+ characteristics match → Intermediate node pattern
+    pattern_score = sum(checks.values())
+    
+    if pattern_score >= 3:
+        return True  # This is an intermediate node junction
+    
+    return False
+
+def all_similar_size(shapes, tolerance=0.3):
+    """Check if all shapes are roughly the same size"""
+    if len(shapes) <= 1:
+        return False
+    
+    areas = [s.width * s.height for s in shapes]
+    avg_area = sum(areas) / len(areas)
+    
+    # All areas within 30% of average?
+    for area in areas:
+        if abs(area - avg_area) / avg_area > tolerance:
+            return False
+    
+    return True
+
+def check_spacing_regularity(shapes):
+    """Check if shapes are evenly spaced (grid-like)"""
+    if len(shapes) < 3:
+        return False
+    
+    # Get x-coordinates of centers
+    x_centers = sorted([s.x + s.width/2 for s in shapes])
+    
+    # Calculate gaps between adjacent shapes
+    gaps = [x_centers[i+1] - x_centers[i] for i in range(len(x_centers)-1)]
+    
+    if not gaps:
+        return False
+    
+    avg_gap = sum(gaps) / len(gaps)
+    
+    # Check if gaps are uniform (within 20%)
+    for gap in gaps:
+        if abs(gap - avg_gap) / avg_gap > 0.2:
+            return False
+    
+    return True  # Evenly spaced!
+
+def count_internal_connections(shapes, polylines):
+    """Count how many polylines connect shapes within the group"""
+    internal_connections = 0
+    
+    for polyline in polylines:
+        # Get all shapes this polyline touches
+        touched_shapes = [s for s in shapes if polyline_touches_shape(polyline, s)]
+        
+        # If polyline connects 2+ shapes in this group → internal connection
+        if len(touched_shapes) >= 2:
+            internal_connections += 1
+    
+    return internal_connections
+```
+
+## ───────────────────────────────────────────────────────────────────────
+## UNIFIED SOLUTION: Enhanced Generic Detection Algorithm
+## ───────────────────────────────────────────────────────────────────────
+
+### Combining all solutions into one robust algorithm:
+
+```python
+def enhanced_generic_shape_detection(svg_file):
+    """
+    Robust shape detection handling:
+    - Vertical/horizontal thin rectangles
+    - Nested shapes with intermediate nodes
+    - Complex containment hierarchies
+    - Connection density analysis
+    """
+    
+    # STEP 1: Parse and normalize
+    all_shapes = parse_all_shapes(svg_file)
+    all_polylines = parse_all_polylines(svg_file)
+    all_text = parse_all_text(svg_file)
+    
+    for shape in all_shapes:
+        # Apply ALL transforms to get absolute coordinates
+        shape.absolute_x, shape.absolute_y = apply_transforms(shape)
+        shape.absolute_width, shape.absolute_height = get_normalized_dimensions(shape)
+    
+    # STEP 2: Classify shapes by type
+    shape_classifications = {}
+    
+    for shape in all_shapes:
+        classification = {
+            'is_line_like': is_line_like_rectangle(shape.absolute_width, shape.absolute_height),
+            'containment_depth': calculate_containment_depth(shape, all_shapes),
+            'contained_shapes': find_contained_shapes(shape, all_shapes),
+            'has_text': shape_has_text(shape, all_text),
+            'connection_count': count_polyline_connections(shape, all_polylines),
+            'connection_density': analyze_connection_density(shape, all_polylines)[0]
+        }
+        shape_classifications[shape.id] = classification
+    
+    # STEP 3: Apply hierarchical detection
+    shapes_to_remove = []
+    
+    # Process by containment depth (outermost first)
+    depth_sorted = sorted(all_shapes, key=lambda s: shape_classifications[s.id]['containment_depth'])
+    
+    for shape in depth_sorted:
+        cls = shape_classifications[shape.id]
+        
+        # RULE 1: Line-like shapes → Keep (boundaries/separators)
+        if cls['is_line_like']:
+            continue
+        
+        # RULE 2: Shapes with text → Keep
+        if cls['has_text']:
+            continue
+        
+        # RULE 3: Page border → Keep
+        if shape == page_border:
+            continue
+        
+        # RULE 4: Large containers (>80% page) → Keep
+        if is_too_large(shape, page_border):
+            continue
+        
+        # RULE 5: Major containers (>250px, 10+ shapes inside) → Keep
+        if is_major_container(shape, cls['contained_shapes']):
+            continue
+        
+        # RULE 6: Check for intermediate node pattern
+        if detect_intermediate_node_pattern(shape, cls['contained_shapes'], all_polylines):
+            # Remove outer box AND all inner shapes
+            shapes_to_remove.append(shape)
+            shapes_to_remove.extend(cls['contained_shapes'])
+            continue
+        
+        # RULE 7: High connection density → Junction box → Remove
+        if cls['connection_density'] == 'junction_box' and cls['connection_count'] > 0:
+            shapes_to_remove.append(shape)
+            continue
+        
+        # RULE 8: Standard connection box detection
+        if cls['connection_count'] > 0 and not has_protected_content(shape):
+            shapes_to_remove.append(shape)
+    
+    return shapes_to_remove
+```
+
+## ───────────────────────────────────────────────────────────────────────
+## SUMMARY: Key Improvements for Generic Detection
+## ───────────────────────────────────────────────────────────────────────
+
+### Problems Solved:
+
+✅ **Vertical Rectangles Detection**
+   - Aspect ratio analysis (line-like vs box-like)
+   - Normalized dimensions after transforms
+   - Dynamic tolerance based on shape size
+
+✅ **Intermediate Nodes Handling**
+   - Hierarchical detection (process outer → inner)
+   - Pattern recognition (uniform, evenly-spaced nodes)
+   - Connection density analysis
+   - Composite removal (remove parent + children together)
+
+✅ **Generic Applicability**
+   - Works for ANY SVG structure (circuit, flowchart, diagram)
+   - Adapts to different scales (small/large diagrams)
+   - Handles complex nesting (multiple containment levels)
+   - Robust transform handling (rotation, scaling, translation)
+
+### Algorithm Complexity:
+- **Time**: O(n²) where n = number of shapes (due to containment checks)
+- **Space**: O(n) for storing classifications
+- **Optimization**: Can use spatial indexing (quadtree) to reduce to O(n log n)
+
+### Configuration Parameters:
+```python
+DETECTION_CONFIG = {
+    'line_like_ratio': 20,           # Aspect ratio > 20 = line-like
+    'large_container_threshold': 0.8, # 80% of page = large container
+    'major_container_min_size': 250,  # Min width/height for containers
+    'major_container_min_shapes': 10, # Min shapes inside to be container
+    'connection_tolerance_min': 2,    # Min tolerance in pixels
+    'connection_tolerance_ratio': 0.1, # 10% of min dimension
+    'junction_density_threshold': 10,  # Connections per 1000px²
+    'text_proximity_tolerance': 10,   # Pixels for text proximity
+    'text_center_margin': 0.2,        # 20% margin for centered text
+}
+```
+
+═══════════════════════════════════════════════════════════════════════════
+END OF GUIDE
+═══════════════════════════════════════════════════════════════════════════

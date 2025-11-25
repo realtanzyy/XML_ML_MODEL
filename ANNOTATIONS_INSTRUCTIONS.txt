@@ -1,0 +1,428 @@
+================================================================================
+ANNOTATIONS CSV TEMPLATE - DETAILED INSTRUCTIONS
+================================================================================
+
+FILE: annotations.csv
+LOCATION: c:\Users\madamkh\Desktop\BACKUPS FOR THE CODE\SVG_Prepocess V0.2\BACKY_2\
+
+PURPOSE:
+  This CSV file contains your manual labels for each SVG block/shape.
+  The model will learn from these labels to predict on new SVG files.
+  Quality of labels = Quality of model predictions
+
+
+CSV COLUMNS EXPLAINED:
+================================================================================
+
+1. shape_id (INTEGER)
+   - Unique identifier for each shape/block
+   - Start from 0 for each SVG
+   - Sequential: 0, 1, 2, 3, ...
+   - Example: shape_id=5 is the 6th block in diagram1.svg
+   
+   Format: 0, 1, 2, ... (no quotes needed)
+
+2. svg_file (TEXT)
+   - Name of the SVG file this shape belongs to
+   - Must match filename in Training_SVG/ folder
+   - Case-sensitive!
+   - Example: diagram1.svg, process_flow.svg, architecture.svg
+   
+   Format: "diagram1.svg" or diagram1.svg
+
+3. class (INTEGER 0 or 1)
+   - Your decision: should this block be kept or removed?
+   
+   0 = KEEP (Important)
+     ✓ Text labels with meaningful content
+     ✓ Process/decision boxes
+     ✓ Data flow elements
+     ✓ Database/storage elements
+     ✓ Input/output blocks
+     ✓ Connection points with labels
+   
+   1 = REMOVE (Decorative/Unnecessary)
+     ✗ Background shapes
+     ✗ Shadow effects
+     ✗ Gradient fills (no text)
+     ✗ Decorative borders
+     ✗ Empty placeholder blocks
+     ✗ Duplicate connectors
+     ✗ Color-only boxes
+     ✗ Redundant shapes
+
+   Format: 0 or 1 (no quotes)
+
+4. confidence (FLOAT 0.0 to 1.0)
+   - Your confidence in this label (0.0 = unsure, 1.0 = certain)
+   - How sure are you about this classification?
+   
+   Examples:
+     0.99 = Almost 100% sure this should be kept/removed
+     0.95 = Very confident, but minor doubt
+     0.90 = Confident, but could be wrong
+     0.80 = Fairly sure, but some uncertainty
+     0.70 = More confident than not, but noticeable doubt
+     0.60 = Slight majority confidence, significant doubt
+     
+   Use Case:
+     - High confidence (0.95+): Clear decisions
+     - Medium confidence (0.80-0.94): Reasonable but not obvious
+     - Low confidence (0.60-0.79): Ambiguous cases
+     - Very low (<0.60): Skip or mark uncertain
+   
+   Format: 0.95, 0.80, 0.75 (decimal number)
+
+5. notes (TEXT)
+   - Brief explanation of your decision
+   - Why did you classify it this way?
+   - Helps review decisions later
+   - Optional but RECOMMENDED
+   
+   Good examples:
+     "Important text block - contains data field label"
+     "Background decoration - no semantic meaning"
+     "Process step diamond - core workflow"
+     "Shadow effect - purely visual, redundant"
+     "Empty placeholder - needs content to keep"
+   
+   Bad examples:
+     "keep" (too vague)
+     "remove" (no reason given)
+     "" (no information)
+   
+   Format: "Your explanation here" (in quotes if contains commas)
+
+
+STEP-BY-STEP INSTRUCTIONS:
+================================================================================
+
+STEP 1: SETUP
+  1. Download or open annotations_template.csv
+  2. Open in Excel, Google Sheets, or text editor
+  3. Keep the header row (shape_id,svg_file,class,confidence,notes)
+
+STEP 2: FOR EACH SVG FILE
+  1. Open SVG in browser to visualize blocks
+  2. Count total blocks/shapes in the diagram
+  3. For each block:
+     a. Note its position (1st, 2nd, 3rd... shape)
+     b. Decide: KEEP (0) or REMOVE (1)?
+     c. Rate confidence (0.60-1.00)
+     d. Write brief note
+  4. Enter row in CSV
+
+STEP 3: EXAMPLE WORKFLOW
+
+  SVG File: diagram1.svg
+  
+  Visual inspection shows 10 blocks:
+  
+  Block 1: "Start Process" text box
+    → Decision: KEEP (0)
+    → Confidence: 0.99 (obvious important block)
+    → Notes: "Important process start point"
+    → CSV: 0,diagram1.svg,0,0.99,Important process start point
+  
+  Block 2: Gray background rectangle (no text)
+    → Decision: REMOVE (1)
+    → Confidence: 0.95 (clearly decorative)
+    → Notes: "Background decoration only"
+    → CSV: 1,diagram1.svg,1,0.95,Background decoration only
+  
+  Block 3: "Data Input" box with text
+    → Decision: KEEP (0)
+    → Confidence: 0.98 (meaningful data field)
+    → Notes: "Data input field - must keep"
+    → CSV: 2,diagram1.svg,0,0.98,Data input field - must keep
+  
+  Block 4: Small shadow/drop-shadow
+    → Decision: REMOVE (1)
+    → Confidence: 0.92 (visual effect only)
+    → Notes: "Shadow effect - decorative"
+    → CSV: 3,diagram1.svg,1,0.92,Shadow effect - decorative
+  
+  Block 5: Diamond shape with "Decision?"
+    → Decision: KEEP (0)
+    → Confidence: 0.97 (decision point in process)
+    → Notes: "Decision diamond - core logic"
+    → CSV: 4,diagram1.svg,0,0.97,Decision diamond - core logic
+  
+  ... continue for blocks 6-10 ...
+
+STEP 4: FINAL CSV ROWS
+  
+  shape_id,svg_file,class,confidence,notes
+  0,diagram1.svg,0,0.99,Important process start point
+  1,diagram1.svg,1,0.95,Background decoration only
+  2,diagram1.svg,0,0.98,Data input field - must keep
+  3,diagram1.svg,1,0.92,Shadow effect - decorative
+  4,diagram1.svg,0,0.97,Decision diamond - core logic
+  5,diagram1.svg,0,0.96,Process execution box
+  6,diagram1.svg,1,0.91,Gradient fill - no text
+  7,diagram1.svg,0,0.99,End point label
+  8,diagram1.svg,1,0.88,Empty placeholder box
+  9,diagram1.svg,0,0.95,Important output node
+
+
+HELPFUL DECISION CHART:
+================================================================================
+
+Is there meaningful text/label inside?
+  → YES → KEEP (0)
+  → NO → Continue to next question
+
+Is it a process/decision/data element?
+  → YES → KEEP (0)
+  → NO → Continue to next question
+
+Is it purely decorative (shadow, gradient, background)?
+  → YES → REMOVE (1)
+  → NO → Continue to next question
+
+Does it have semantic meaning in the workflow?
+  → YES → KEEP (0)
+  → NO → REMOVE (1)
+
+UNCERTAIN?
+  → Label as 0 with confidence 0.60-0.75
+  → Include doubt in notes: "Unclear if important"
+
+
+COMMON BLOCK TYPES:
+================================================================================
+
+KEEP (class=0):
+
+📦 Data/Variables
+  - "Database", "Cache", "Variable X"
+  - Confidence: 0.98
+  - Notes: "Data storage element"
+
+⬜ Process Steps
+  - "Calculate", "Process Data", "Execute"
+  - Confidence: 0.97
+  - Notes: "Main workflow step"
+
+◇ Decision Points
+  - "Is Valid?", "Check Status", "Validate"
+  - Confidence: 0.97
+  - Notes: "Decision logic"
+
+→ Connections/Labels
+  - "Yes", "No", "Success", "Error"
+  - Confidence: 0.96
+  - Notes: "Flow connection label"
+
+⭕ Start/End Points
+  - "Start", "End", "Begin", "Finish"
+  - Confidence: 0.99
+  - Notes: "Workflow boundary"
+
+📝 Input/Output
+  - "User Input", "API Request", "Response"
+  - Confidence: 0.98
+  - Notes: "I/O element"
+
+
+REMOVE (class=1):
+
+🌫️ Shadows/Effects
+  - Dark blur behind boxes
+  - Confidence: 0.95
+  - Notes: "Shadow effect only"
+
+🎨 Gradient Fills
+  - Color gradient with no text/meaning
+  - Confidence: 0.92
+  - Notes: "Decorative gradient"
+
+🔲 Empty Boxes
+  - Placeholder with no label
+  - Confidence: 0.93
+  - Notes: "Empty placeholder"
+
+🎭 Decorative Borders
+  - Frame or border with no function
+  - Confidence: 0.91
+  - Notes: "Decorative border"
+
+⬛ Background Colors
+  - Large colored rectangle behind everything
+  - Confidence: 0.94
+  - Notes: "Background shape"
+
+🔄 Duplicate Elements
+  - Repeated box or shape
+  - Confidence: 0.90
+  - Notes: "Duplicate element"
+
+
+QUALITY CHECKLIST:
+================================================================================
+
+Before saving your annotations.csv, verify:
+
+✓ Header row present: shape_id,svg_file,class,confidence,notes
+✓ shape_id: Sequential 0,1,2,3... for each SVG
+✓ svg_file: Exact filename from Training_SVG/ folder
+✓ class: Only 0 or 1 (no typos like "0.0" or "yes")
+✓ confidence: Between 0.0 and 1.0
+✓ notes: Descriptive (not empty if possible)
+✓ No duplicate rows
+✓ Consistent formatting (no extra spaces)
+✓ Save as CSV (comma-separated values), not Excel
+
+QUICK VALIDATION:
+  - Total rows ≥ 500 (more is better, up to 1000+)
+  - Class distribution: 70-80% KEEP (0), 20-30% REMOVE (1)
+  - Confidence average: >0.85 (indicates careful labeling)
+  - No missing values in required columns
+
+
+TARGET LABELING VOLUMES:
+================================================================================
+
+Minimum: 300-500 blocks
+  - Should work but limited accuracy
+  - Expect 85-90% precision/recall
+
+Recommended: 500-800 blocks
+  - Good accuracy
+  - Expect 92-95% precision/recall
+
+Optimal: 800-1200 blocks
+  - Excellent accuracy
+  - Expect 95%+ precision/recall
+
+
+TIME ESTIMATE:
+================================================================================
+
+Average labeling speed: 2-3 blocks per minute
+  - 500 blocks: 3-4 hours
+  - 800 blocks: 5-7 hours
+  - 1000 blocks: 7-10 hours
+
+Recommendation: Label in sessions
+  - Session 1 (1-2 hours): Label 100-150 blocks
+  - Rest/break
+  - Session 2 (1-2 hours): Label 100-150 blocks
+  - Continue...
+
+Why breaks matter: Your confidence stays high when fresh
+
+
+SAVING INSTRUCTIONS:
+================================================================================
+
+IN EXCEL:
+  1. Open annotations.csv in Excel
+  2. Make edits
+  3. File → Save As
+  4. Format: CSV UTF-8 (Comma delimited) (*.csv)
+  5. Save location: c:\Users\madamkh\Desktop\BACKUPS FOR THE CODE\SVG_Prepocess V0.2\BACKY_2\
+  6. Filename: annotations.csv
+
+IN GOOGLE SHEETS:
+  1. Upload annotations.csv to Google Sheets
+  2. Make edits
+  3. File → Download → CSV (.csv)
+  4. Replace local annotations.csv with downloaded version
+
+IN TEXT EDITOR:
+  1. Open annotations.csv in Notepad, VS Code, etc.
+  2. Manually add rows following CSV format
+  3. Save as UTF-8, no BOM
+  4. Filename: annotations.csv
+
+
+EXAMPLE COMPLETE CSV (Ready to Use):
+================================================================================
+
+shape_id,svg_file,class,confidence,notes
+0,diagram1.svg,0,0.99,Important process start point
+1,diagram1.svg,1,0.95,Background decoration only
+2,diagram1.svg,0,0.98,Data input field - must keep
+3,diagram1.svg,1,0.92,Shadow effect - decorative
+4,diagram1.svg,0,0.97,Decision diamond - core logic
+5,diagram1.svg,0,0.96,Process execution box
+6,diagram1.svg,1,0.91,Gradient fill - no text
+7,diagram1.svg,0,0.99,End point label
+8,diagram1.svg,1,0.88,Empty placeholder box
+9,diagram1.svg,0,0.95,Important output node
+10,diagram2.svg,0,0.97,Terminal block - start
+11,diagram2.svg,1,0.89,Empty placeholder
+12,diagram2.svg,0,0.98,Key process step
+13,diagram2.svg,1,0.87,Color background only
+14,diagram2.svg,0,0.95,Connection label - Yes
+15,diagram2.svg,1,0.90,Redundant duplicate shape
+16,diagram2.svg,0,0.94,Important validation rule
+17,diagram2.svg,1,0.86,Decorative line element
+18,diagram2.svg,0,0.97,Critical approval step
+19,diagram2.svg,1,0.88,Filler decorative box
+20,diagram3.svg,0,0.96,Start node - workflow
+21,diagram3.svg,0,0.93,End node - workflow complete
+22,diagram3.svg,1,0.91,Background pattern overlay
+23,diagram3.svg,0,0.95,Main process box center
+24,diagram3.svg,1,0.87,Shadow effect below box
+25,diagram3.svg,0,0.98,Text label important field
+26,diagram3.svg,1,0.89,Decorative border frame
+27,diagram3.svg,0,0.94,Connection point labeled
+28,diagram3.svg,1,0.85,Gradient decorative element
+29,diagram3.svg,0,0.96,Important annotation note
+
+
+TROUBLESHOOTING:
+================================================================================
+
+Problem: "How do I extract shape_id and svg_file?"
+Solution:
+  Run Phases 1-6 of XML_Converter.ipynb
+  It creates a DataFrame showing shape_id and svg_file for each block
+  Copy those columns as starting point for annotations.csv
+
+Problem: "SVG file is too complex, has 200+ blocks"
+Solution:
+  Focus on main blocks first (process boxes, decisions)
+  Skip decorative elements initially
+  Mark uncertain ones with confidence 0.60-0.70
+  Can come back to refine later
+
+Problem: "I'm not sure if a block should be kept or removed"
+Solution:
+  Label with class=0 (KEEP) by default
+  Set confidence=0.60 (low confidence)
+  Add note: "Unclear - possible decorative"
+  Model will learn; you can retrain if needed
+
+Problem: "CSV won't open in Excel"
+Solution:
+  Make sure file extension is .csv (not .txt)
+  File encoding must be UTF-8
+  Try opening in Notepad first to verify format
+
+Problem: "Notebook says file not found when loading annotations.csv"
+Solution:
+  Save file to exact location: c:\Users\madamkh\Desktop\BACKUPS FOR THE CODE\SVG_Prepocess V0.2\BACKY_2\
+  Filename must be exactly: annotations.csv (case-sensitive)
+  Check no spaces at beginning of filename
+
+
+NEXT STEPS:
+================================================================================
+
+1. Open annotations_template.csv (provided)
+2. Follow instructions above to fill in your labels
+3. Aim for 500-1000 blocks labeled
+4. Save as annotations.csv in BACKY_2 folder
+5. Run Phase 6 of notebook to load and validate
+6. Run Phases 7-12 for model training
+
+Done! Your labels will power the ML model.
+
+
+================================================================================
+Need help? Refer to GUIDE_XML_CONVERTER.txt for overall workflow
+Need examples? See annotations_template.csv for sample format
+================================================================================

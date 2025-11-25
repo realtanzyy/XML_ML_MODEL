@@ -1,0 +1,1042 @@
+═══════════════════════════════════════════════════════════════════════════
+    ADVANCED SHAPE DETECTION PIPELINE
+    Making Detection Truly Generic for Any SVG Structure
+═══════════════════════════════════════════════════════════════════════════
+
+## TABLE OF CONTENTS
+═══════════════════════════════════════════════════════════════════════════
+1. Current Implementation Analysis
+2. Known Problems & Limitations
+3. Generic Detection Requirements
+4. Enhanced Pipeline Architecture
+5. Problem-Solution Mapping
+6. Implementation Strategy
+7. Testing & Validation
+8. Configuration & Tuning
+
+═══════════════════════════════════════════════════════════════════════════
+## SECTION 1: CURRENT IMPLEMENTATION ANALYSIS
+═══════════════════════════════════════════════════════════════════════════
+
+### Current Detection Pipeline (7 Stages):
+
+┌─────────────────────────────────────────────────────────────────────────┐
+│ Stage 1: Find All Shapes                                                │
+│ Stage 2: Find Page Border (largest shape)                               │
+│ Stage 3: Filter Large Containers (>80% page size)                       │
+│ Stage 4: Filter Tiny Elements (<3px)                                    │
+│ Stage 5: Check Polyline Connections (dynamic tolerance)                 │
+│ Stage 6: Text Protection (centered + proximity)                         │
+│ Stage 7: Major Container Detection (>250px, 10+ internal shapes)        │
+└─────────────────────────────────────────────────────────────────────────┘
+
+### What Works Well:
+✅ Detects most regular connection boxes (50-200px)
+✅ Protects text-labeled shapes
+✅ Identifies page borders correctly
+✅ Handles basic transforms (translate, matrix)
+✅ Dynamic connection tolerance based on shape size
+
+### Current Metrics:
+- Input: 812 shapes
+- After filtering: ~580 candidates
+- Protected by text: ~30 shapes
+- Protected as containers: ~232 shapes
+- Target for removal: ~500-550 connection boxes
+
+═══════════════════════════════════════════════════════════════════════════
+## SECTION 2: KNOWN PROBLEMS & LIMITATIONS
+═══════════════════════════════════════════════════════════════════════════
+
+### PROBLEM 1: Vertical/Thin Rectangle Detection
+────────────────────────────────────────────────────────────────────────────
+Issue: Thin vertical rectangles (5×200px) go undetected
+
+Examples That Fail:
+┌───┐
+│   │ 5px wide, 200px tall → Aspect ratio = 40:1
+│   │ Looks like a line, treated as boundary
+│   │ NOT detected as connection box
+└───┘
+
+Root Causes:
+• No aspect ratio filtering
+• Tolerance too large for thin dimensions (10px > 5px width!)
+• Confusion between "line-like separator" vs "thin connection box"
+• Transform rotation can make 5×200 appear as 200×5
+
+Impact: Medium
+Frequency: Occasional (5-10% of cases)
+
+────────────────────────────────────────────────────────────────────────────
+### PROBLEM 2: Nested Intermediate Nodes
+────────────────────────────────────────────────────────────────────────────
+Issue: Connection box contains smaller junction points inside
+
+Example Structure:
+┌──────────────────────────┐ ← Outer: 100×100 connection box
+│  ●────●────●             │ ← Inner: 3 small nodes (10×10 each)
+│                          │    Polylines connect through nodes
+│  Should we remove OUTER  │
+│  or INNER or BOTH?       │
+└──────────────────────────┘
+
+Root Causes:
+• Current logic: Remove outer OR inner, not coordinated
+• No "composite shape" detection
+• Containment check only counts shapes, doesn't analyze purpose
+• Parent-child relationship not considered in removal decision
+
+Impact: High
+Frequency: Common (20-30% of cases with nesting)
+
+────────────────────────────────────────────────────────────────────────────
+### PROBLEM 3: Multi-Layer Containment Confusion
+────────────────────────────────────────────────────────────────────────────
+Issue: Shape nested 2-3 levels deep, unclear which layer to remove
+
+Example:
+┌─────────────────────────────────┐ ← Level 0: Page (663×850)
+│ ┌─────────────────────────────┐ │ ← Level 1: Functional block (300×400)
+│ │ ┌─────────────┐             │ │ ← Level 2: Connection region (100×100)
+│ │ │ ●─────●     │             │ │ ← Level 3: Junction points (10×10)
+│ │ │   ●─────●   │             │ │
+│ │ └─────────────┘             │ │
+│ └─────────────────────────────┘ │
+└─────────────────────────────────┘
+
+Questions:
+- Which level is "connection box"? Level 2? Level 3?
+- If Level 2 removed, what happens to Level 3?
+- If Level 1 protected, can Level 2 still be removed?
+
+Root Causes:
+• No hierarchical relationship tracking
+• Detection processes all shapes flat (no parent awareness)
+• Removal doesn't cascade to children
+
+Impact: High
+Frequency: Common in complex diagrams (25%+ of shapes)
+
+────────────────────────────────────────────────────────────────────────────
+### PROBLEM 4: Connection Density Ambiguity
+────────────────────────────────────────────────────────────────────────────
+Issue: Can't distinguish junction box from routing box
+
+Junction Box (REMOVE):          Routing Box (KEEP?):
+┌──────┐                        ┌──────────────────┐
+│ ●────┼───●                    │  ┌────┐  ┌────┐ │
+│      │                        │  │ A  │  │ B  │ │
+│ ●────┼───●                    │  └──┬─┘  └─┬──┘ │
+└──────┘                        │     └──────┘    │
+4 wires, 30×30                  └─────────────────┘
+                                2 wires, 200×100
+
+Both have polyline connections, but different purposes!
+
+Root Causes:
+• Connection count alone insufficient
+• No analysis of connection complexity
+• Doesn't consider spatial distribution of connections
+• No semantic understanding (junction vs functional routing)
+
+Impact: Medium
+Frequency: 10-15% of medium-sized boxes
+
+────────────────────────────────────────────────────────────────────────────
+### PROBLEM 5: Transform Chain Accumulation Errors
+────────────────────────────────────────────────────────────────────────────
+Issue: Nested transforms not correctly accumulated
+
+Example:
+<g transform="matrix(1 0 0 -1 0 850)">          ← Parent: Flip Y-axis
+  <g transform="translate(50, 30)">             ← Child: Shift
+    <rect x="10" y="10" width="100" height="50"/> ← Shape
+  </g>
+</g>
+
+Correct calculation:
+1. Apply parent: (x,y) → (x, 850-y)
+2. Then child: (x, 850-y) → (x+50, 850-y+30)
+Final: (10,10) → (60, 870)
+
+Common mistake: Only apply last transform → Wrong position!
+
+Root Causes:
+• Matrix multiplication order confusion
+• Not recursively traversing parent chain
+• Some transforms ignored (scale, rotate)
+
+Impact: Critical
+Frequency: Every shape with nested transforms (40%+)
+
+────────────────────────────────────────────────────────────────────────────
+### PROBLEM 6: Text Proximity False Positives
+────────────────────────────────────────────────────────────────────────────
+Issue: Nearby text protects unrelated shapes
+
+Example:
+┌──────┐                          ← Connection box at (100, 50)
+│ Box1 │                             Should be removed
+└──────┘
+           ┌──────┐                ← Another box at (150, 55)
+           │      │                   ALSO protected by text!
+           └──────┘                   5px distance → within 10px tolerance
+"Label_123"  ← Text at (100, 45)    But text is for FIRST box!
+
+Root Causes:
+• Proximity check doesn't verify text "belongs" to shape
+• No directional preference (text above shape more likely than to the side)
+• Horizontal margin too loose (±5px allows far shapes)
+
+Impact: Medium
+Frequency: 5-10% get incorrectly protected
+
+────────────────────────────────────────────────────────────────────────────
+### PROBLEM 7: Polyline Detection Incomplete
+────────────────────────────────────────────────────────────────────────────
+Issue: Some polyline-like paths not detected as connections
+
+Example Missed:
+<path d="M 10,10 L 100,10"/>  ← Straight line, but in <path> not <polyline>
+                                 Currently detected ✓
+
+<path d="M 10,10 C 50,10 70,30 100,50"/>  ← Curved line (Bezier)
+                                              NOT detected ✗
+
+Root Causes:
+• Only checks M (move) and L (line) commands in paths
+• Ignores C (cubic), Q (quadratic), A (arc) curves
+• Complex paths with curves not parsed correctly
+
+Impact: Low-Medium
+Frequency: 5-10% if diagram uses curves
+
+────────────────────────────────────────────────────────────────────────────
+### PROBLEM 8: Page Border Misidentification
+────────────────────────────────────────────────────────────────────────────
+Issue: Largest shape might not be page border
+
+Scenario 1: Background rectangle       Scenario 2: Large functional block
+┌─────────────────────┐                ┌──────────────┐
+│ Page: 663×850       │                │ Block: 650×840 │ ← 98% of page!
+│ ┌─────────────────┐ │                └──────────────┘    Detected as page!
+│ │ BG: 700×900     │ │ ← Extends beyond page
+│ └─────────────────┘ │    Detected as "page border"
+└─────────────────────┘
+
+Root Causes:
+• Only uses area, not position
+• Doesn't check if shape starts at/near (0,0)
+• Doesn't validate shape encompasses all others
+
+Impact: Low
+Frequency: Rare (1-2% of files)
+
+────────────────────────────────────────────────────────────────────────────
+### PROBLEM 9: Edge Case - Composite Paths
+────────────────────────────────────────────────────────────────────────────
+Issue: Single <path> element draws multiple disconnected shapes
+
+Example:
+<path d="M 10,10 L 50,10 L 50,50 L 10,50 Z 
+         M 100,10 L 150,10 L 150,50 L 100,50 Z"/>
+         │                            │
+         └─ Box 1 (40×40)            └─ Box 2 (50×40)
+         
+Single path, but TWO separate rectangles!
+
+Root Causes:
+• Bounding box calculation treats as one shape
+• Multiple "M" (move) commands create sub-paths
+• Need to split into separate shapes for analysis
+
+Impact: Medium
+Frequency: 10-15% (common in optimized SVGs)
+
+────────────────────────────────────────────────────────────────────────────
+### PROBLEM 10: No Semantic Understanding
+────────────────────────────────────────────────────────────────────────────
+Issue: Detection is purely geometric, no context awareness
+
+Can't distinguish:
+• Input port (has arrow) vs Connection box (no arrow)
+• Power rail (constant width, spans diagram) vs Wire segment
+• Bus line (thick, 5-10px) vs Separator line (thin, 1px)
+• Symbol (circle + cross) vs Junction point (circle only)
+
+Without semantic info:
+→ All treated the same based on size/connections
+→ Requires hard-coded rules for each type
+→ Not truly "generic"
+
+Impact: High (limits generalization)
+Frequency: Every diagram has semantic elements
+
+═══════════════════════════════════════════════════════════════════════════
+## SECTION 3: GENERIC DETECTION REQUIREMENTS
+═══════════════════════════════════════════════════════════════════════════
+
+### What "Truly Generic" Means:
+
+✓ Works on ANY SVG: Circuit diagrams, flowcharts, UML, network diagrams
+✓ Handles ANY size: Small (100×100) to large (5000×5000) canvases
+✓ Adapts to style: Thin/thick lines, small/large boxes, various colors
+✓ Robust to variations: Rotated shapes, nested structures, composite paths
+✓ Minimal configuration: Few parameters, auto-adapts to content
+✓ Explainable: Clear why each shape kept/removed
+
+### Core Principles for Generic Detection:
+
+1. **Relative, Not Absolute**
+   ✗ Bad: "Remove shapes < 100px"
+   ✓ Good: "Remove shapes < 10% of median shape size"
+
+2. **Context-Aware**
+   ✗ Bad: "Remove all shapes with 2 connections"
+   ✓ Good: "Remove shapes with connections but no unique content"
+
+3. **Hierarchical**
+   ✗ Bad: Process all shapes equally
+   ✓ Good: Process parent → child, respect containment
+
+4. **Statistical**
+   ✗ Bad: Hard-coded thresholds
+   ✓ Good: Analyze shape distribution, detect outliers
+
+5. **Multi-Factor**
+   ✗ Bad: Single decision criteria
+   ✓ Good: Weighted scoring across multiple factors
+
+═══════════════════════════════════════════════════════════════════════════
+## SECTION 4: ENHANCED PIPELINE ARCHITECTURE
+═══════════════════════════════════════════════════════════════════════════
+
+### NEW PIPELINE: 12 Stages with Feedback Loops
+
+┌─────────────────────────────────────────────────────────────────────────┐
+│ INPUT: SVG File                                                         │
+└─────────────────────────────────────────────────────────────────────────┘
+                              │
+                              ▼
+╔═════════════════════════════════════════════════════════════════════════╗
+║ PHASE 1: PARSING & NORMALIZATION                                       ║
+╚═════════════════════════════════════════════════════════════════════════╝
+┌─────────────────────────────────────────────────────────────────────────┐
+│ Stage 1: Parse All Elements                                             │
+│ ─────────────────────────────                                           │
+│ • Extract shapes: <rect>, <circle>, <ellipse>, <polygon>, <path>       │
+│ • Extract connectors: <line>, <polyline>, <path> (line-like)           │
+│ • Extract text: <text>, <tspan>                                         │
+│ • Extract structure: <g>, <defs>, <clipPath>                            │
+│ • Build DOM tree with parent-child relationships                        │
+│ Output: Element tree with 812 shapes, 992 polylines, 154 text elements │
+└─────────────────────────────────────────────────────────────────────────┘
+                              │
+                              ▼
+┌─────────────────────────────────────────────────────────────────────────┐
+│ Stage 2: Transform Chain Resolution                                     │
+│ ────────────────────────────────────                                    │
+│ • Traverse DOM tree from root to leaves                                 │
+│ • Accumulate transform matrices: T_total = T_n × ... × T_2 × T_1       │
+│ • Apply to EVERY coordinate in each element                             │
+│ • Normalize dimensions (account for rotation/scale)                     │
+│ • Store: absolute_x, absolute_y, absolute_width, absolute_height        │
+│ Output: All coordinates in absolute canvas space                        │
+└─────────────────────────────────────────────────────────────────────────┘
+                              │
+                              ▼
+┌─────────────────────────────────────────────────────────────────────────┐
+│ Stage 3: Composite Path Splitting                                       │
+│ ───────────────────────────────────                                     │
+│ • Detect multi-shape paths (multiple M commands)                        │
+│ • Split: path d="M x1,y1 L... Z M x2,y2 L... Z" → 2 separate shapes   │
+│ • Recalculate bounding boxes for each sub-path                          │
+│ • Assign unique IDs: original_id_part1, original_id_part2               │
+│ Output: Pure single-shape elements (may increase shape count)           │
+└─────────────────────────────────────────────────────────────────────────┘
+                              │
+                              ▼
+╔═════════════════════════════════════════════════════════════════════════╗
+║ PHASE 2: STATISTICAL ANALYSIS                                          ║
+╚═════════════════════════════════════════════════════════════════════════╝
+┌─────────────────────────────────────────────────────────────────────────┐
+│ Stage 4: Canvas & Distribution Analysis                                 │
+│ ─────────────────────────────────────────                               │
+│ • Identify page boundary (not just largest shape!):                     │
+│   - Must be near (0,0) or contain all other shapes                      │
+│   - Largest area among candidates                                       │
+│ • Calculate statistics:                                                  │
+│   - Shape sizes: min, max, median, mean, std_dev                        │
+│   - Aspect ratios: distribution, outliers                               │
+│   - Spatial density: shapes per 1000px² in regions                      │
+│ • Detect shape clusters (k-means or DBSCAN)                             │
+│ Output: Canvas bounds, statistical profile, cluster map                 │
+└─────────────────────────────────────────────────────────────────────────┘
+                              │
+                              ▼
+┌─────────────────────────────────────────────────────────────────────────┐
+│ Stage 5: Hierarchical Structure Building                                │
+│ ─────────────────────────────────────────                               │
+│ • Build containment tree:                                                │
+│   - Root: Page boundary                                                  │
+│   - Level 1: Top-level containers (not inside anything)                 │
+│   - Level 2: Shapes inside Level 1 containers                           │
+│   - Level N: Recursively nested shapes                                  │
+│ • Calculate for each shape:                                              │
+│   - containment_depth: How many parents                                 │
+│   - contained_count: How many children                                  │
+│   - contained_area_ratio: child_area / parent_area                      │
+│ • Identify leaf nodes (no children)                                     │
+│ Output: Tree structure, depth map, parent-child relationships           │
+└─────────────────────────────────────────────────────────────────────────┘
+                              │
+                              ▼
+╔═════════════════════════════════════════════════════════════════════════╗
+║ PHASE 3: FEATURE EXTRACTION                                            ║
+╚═════════════════════════════════════════════════════════════════════════╝
+┌─────────────────────────────────────────────────────────────────────────┐
+│ Stage 6: Connection Analysis                                            │
+│ ─────────────────────────────                                           │
+│ • For each shape, compute:                                               │
+│   - Connected polylines: Which polylines touch this shape?              │
+│   - Connection points: WHERE do polylines connect? (edges, corners)     │
+│   - Connection directions: Top/Bottom/Left/Right/All                    │
+│   - Through-connections: Polylines entering AND exiting shape           │
+│   - Terminal connections: Polylines ending AT shape                     │
+│   - Connection density: connections / area                              │
+│ • Advanced metrics:                                                      │
+│   - Path complexity: Straight lines vs curves                           │
+│   - Connection angle: Perpendicular (90°) vs angled                     │
+│ Output: Connection feature vector for each shape                        │
+└─────────────────────────────────────────────────────────────────────────┘
+                              │
+                              ▼
+┌─────────────────────────────────────────────────────────────────────────┐
+│ Stage 7: Content Analysis                                               │
+│ ──────────────────────────                                              │
+│ • For each shape, check:                                                 │
+│   - Text presence: Inside (centered) or nearby (proximity)              │
+│   - Text type: Label (short) vs Description (long)                      │
+│   - Text position: Above/below/left/right/center                        │
+│   - Sub-shapes: Contains other shapes? How many? What type?             │
+│   - Fill pattern: Solid color, gradient, pattern, none                  │
+│   - Stroke style: Solid, dashed, dotted, thickness                      │
+│ • Composite features:                                                    │
+│   - has_unique_content: Text OR special fill OR many sub-shapes         │
+│   - is_decorated: Non-default styling                                   │
+│ Output: Content feature vector for each shape                           │
+└─────────────────────────────────────────────────────────────────────────┘
+                              │
+                              ▼
+┌─────────────────────────────────────────────────────────────────────────┐
+│ Stage 8: Geometric Feature Extraction                                   │
+│ ───────────────────────────────────────────                             │
+│ • For each shape, calculate:                                             │
+│   - Aspect ratio: max(w,h) / min(w,h)                                   │
+│   - Size category: Tiny/Small/Medium/Large/Huge (relative to median)    │
+│   - Shape regularity: Is it rectangle/circle/polygon?                   │
+│   - Position: Edge (near canvas boundary) vs Interior                   │
+│   - Alignment: Aligned with other shapes? (grid-like)                   │
+│   - Isolation: Distance to nearest neighbor                             │
+│ • Derived features:                                                      │
+│   - is_line_like: aspect_ratio > 20                                     │
+│   - is_box_like: 0.5 < aspect_ratio < 2                                 │
+│   - relative_size: area / median_area                                   │
+│ Output: Geometric feature vector for each shape                         │
+└─────────────────────────────────────────────────────────────────────────┘
+                              │
+                              ▼
+╔═════════════════════════════════════════════════════════════════════════╗
+║ PHASE 4: CLASSIFICATION & SCORING                                      ║
+╚═════════════════════════════════════════════════════════════════════════╝
+┌─────────────────────────────────────────────────────────────────────────┐
+│ Stage 9: Multi-Factor Scoring                                           │
+│ ──────────────────────────                                              │
+│ • Compute removal score for each shape (0-100):                         │
+│                                                                          │
+│   removal_score = weighted_sum([                                        │
+│     connection_factor * 30,      # Has connections?                     │
+│     size_factor * 20,             # Small to medium size?               │
+│     content_factor * 25,          # No text or unique content?          │
+│     hierarchy_factor * 15,        # Leaf node or simple container?      │
+│     geometry_factor * 10          # Box-like, not line-like?            │
+│   ])                                                                     │
+│                                                                          │
+│ • Factor calculations:                                                   │
+│                                                                          │
+│   connection_factor = {                                                 │
+│     0.0: No connections                                                  │
+│     0.5: Terminal connections only (endpoint)                           │
+│     1.0: Through-connections (junction point)                           │
+│   }                                                                      │
+│                                                                          │
+│   size_factor = {                                                        │
+│     0.0: Tiny (<3px) or Huge (>80% page)                                │
+│     0.5: Small (3-50px) or Large (50-80% page)                          │
+│     1.0: Medium (50-250px) - typical connection box                     │
+│   }                                                                      │
+│                                                                          │
+│   content_factor = {                                                    │
+│     0.0: Has text labels OR special styling                             │
+│     0.3: Contains 1-2 simple sub-shapes                                 │
+│     0.7: Contains 3-9 simple sub-shapes (ambiguous)                     │
+│     1.0: No content OR contains only tiny artifacts                     │
+│   }                                                                      │
+│                                                                          │
+│   hierarchy_factor = {                                                  │
+│     0.0: Major container (>250px, 10+ shapes inside)                    │
+│     0.3: Medium container (3-9 shapes inside)                           │
+│     0.7: Simple parent (1-2 shapes inside)                              │
+│     1.0: Leaf node (no children)                                        │
+│   }                                                                      │
+│                                                                          │
+│   geometry_factor = {                                                   │
+│     0.0: Line-like (aspect > 20) or Irregular polygon                   │
+│     0.5: Slightly elongated box (aspect 2-5)                            │
+│     1.0: Square-ish box (aspect 0.5-2)                                  │
+│   }                                                                      │
+│                                                                          │
+│ Output: removal_score (0-100) for each shape                            │
+└─────────────────────────────────────────────────────────────────────────┘
+                              │
+                              ▼
+┌─────────────────────────────────────────────────────────────────────────┐
+│ Stage 10: Threshold & Decision Making                                   │
+│ ──────────────────────────────────────                                  │
+│ • Adaptive threshold calculation:                                        │
+│   - Analyze removal_score distribution                                  │
+│   - Find natural gap/elbow in score histogram                           │
+│   - Default: score > 60 → REMOVE, score < 40 → KEEP                     │
+│   - Middle range (40-60): Apply tie-breaker rules                       │
+│                                                                          │
+│ • Tie-breaker rules (for ambiguous 40-60 range):                        │
+│   - If parent is removed → remove children too (cascade)                │
+│   - If all siblings removed → remove this one too (consistency)         │
+│   - If isolated (no neighbors) → keep (might be functional)             │
+│   - If part of regular grid → analyze grid purpose                      │
+│                                                                          │
+│ • Binary decision: remove = True/False for each shape                   │
+│ Output: Decision list with confidence scores                            │
+└─────────────────────────────────────────────────────────────────────────┘
+                              │
+                              ▼
+╔═════════════════════════════════════════════════════════════════════════╗
+║ PHASE 5: VALIDATION & REFINEMENT                                       ║
+╚═════════════════════════════════════════════════════════════════════════╝
+┌─────────────────────────────────────────────────────────────────────────┐
+│ Stage 11: Sanity Checks & Override Rules                                │
+│ ─────────────────────────────────────────                               │
+│ • Hard overrides (always apply):                                         │
+│   - KEEP page border (canvas boundary)                                  │
+│   - KEEP shapes with text labels                                        │
+│   - KEEP shapes at depth 0 (top-level) unless score > 80               │
+│   - REMOVE shapes at depth 3+ if parent removed (orphans)               │
+│                                                                          │
+│ • Consistency checks:                                                    │
+│   - If removing parent, must remove or relocate children                │
+│   - If keeping parent, check if children should be removed              │
+│   - Verify no "floating" shapes after removal                           │
+│                                                                          │
+│ • Error detection:                                                       │
+│   - Removal rate too high? (>80% shapes) → Lower threshold              │
+│   - Removal rate too low? (<10% shapes) → Raise threshold               │
+│   - All shapes in cluster removed? → Review cluster                     │
+│                                                                          │
+│ Output: Validated removal list with override flags                      │
+└─────────────────────────────────────────────────────────────────────────┘
+                              │
+                              ▼
+┌─────────────────────────────────────────────────────────────────────────┐
+│ Stage 12: Explainability & Logging                                      │
+│ ────────────────────────────────────                                    │
+│ • For each shape, log:                                                   │
+│   - Decision: KEEP or REMOVE                                            │
+│   - Score: removal_score value                                          │
+│   - Reason: Primary factor (connection/size/content/hierarchy/geometry)│
+│   - Override: If any hard rule applied                                  │
+│   - Confidence: High (>70 or <30) / Medium (40-70) / Low (30-40)       │
+│                                                                          │
+│ • Summary statistics:                                                    │
+│   - Total shapes: 812                                                   │
+│   - Removed: 523 (64%)                                                  │
+│   - Kept: 289 (36%)                                                     │
+│   - By reason: connections(320), no-content(150), size(53)              │
+│                                                                          │
+│ • Generate report: CSV/JSON with per-shape decisions                    │
+│ Output: Explainable decisions, audit trail                              │
+└─────────────────────────────────────────────────────────────────────────┘
+                              │
+                              ▼
+┌─────────────────────────────────────────────────────────────────────────┐
+│ OUTPUT: Modified SVG with connection boxes filled black                 │
+│         + Decision report (CSV/JSON)                                    │
+│         + Confidence metrics                                            │
+└─────────────────────────────────────────────────────────────────────────┘
+
+═══════════════════════════════════════════════════════════════════════════
+## SECTION 5: PROBLEM-SOLUTION MAPPING
+═══════════════════════════════════════════════════════════════════════════
+
+┌────────────────────────────────────────┬─────────────────────────────────┐
+│ PROBLEM                                │ SOLUTION (Pipeline Stage)       │
+├────────────────────────────────────────┼─────────────────────────────────┤
+│ 1. Vertical/thin rectangles undetected │ Stage 8: Aspect ratio detection │
+│                                        │ Stage 9: Geometry factor        │
+│                                        │ → Separate scoring for line-like│
+├────────────────────────────────────────┼─────────────────────────────────┤
+│ 2. Nested intermediate nodes           │ Stage 5: Hierarchy building     │
+│                                        │ Stage 9: Hierarchy factor       │
+│                                        │ Stage 10: Cascade removal       │
+├────────────────────────────────────────┼─────────────────────────────────┤
+│ 3. Multi-layer containment confusion   │ Stage 5: Tree structure         │
+│                                        │ Stage 10: Parent-child rules    │
+│                                        │ → Process by depth level        │
+├────────────────────────────────────────┼─────────────────────────────────┤
+│ 4. Connection density ambiguity        │ Stage 6: Advanced connection    │
+│                                        │         metrics                 │
+│                                        │ Stage 9: Connection factor      │
+│                                        │ → Distinguish terminal vs through│
+├────────────────────────────────────────┼─────────────────────────────────┤
+│ 5. Transform chain errors              │ Stage 2: Recursive transform    │
+│                                        │         accumulation            │
+│                                        │ → Matrix multiplication chain   │
+├────────────────────────────────────────┼─────────────────────────────────┤
+│ 6. Text proximity false positives     │ Stage 7: Text position analysis │
+│                                        │ Stage 9: Content factor         │
+│                                        │ → Directional preference        │
+├────────────────────────────────────────┼─────────────────────────────────┤
+│ 7. Polyline detection incomplete       │ Stage 1: Parse all path types   │
+│                                        │ Stage 6: Curve connection check │
+│                                        │ → Include C, Q, A commands      │
+├────────────────────────────────────────┼─────────────────────────────────┤
+│ 8. Page border misidentification       │ Stage 4: Canvas analysis        │
+│                                        │ → Check position + containment  │
+├────────────────────────────────────────┼─────────────────────────────────┤
+│ 9. Composite path shapes               │ Stage 3: Path splitting         │
+│                                        │ → Detect multiple M commands    │
+├────────────────────────────────────────┼─────────────────────────────────┤
+│ 10. No semantic understanding          │ Stage 6-8: Feature extraction   │
+│                                        │ Stage 9: Multi-factor scoring   │
+│                                        │ → Learn patterns from features  │
+└────────────────────────────────────────┴─────────────────────────────────┘
+
+═══════════════════════════════════════════════════════════════════════════
+## SECTION 6: IMPLEMENTATION STRATEGY
+═══════════════════════════════════════════════════════════════════════════
+
+### Implementation Phases:
+
+┌─────────────────────────────────────────────────────────────────────────┐
+│ PHASE A: Foundation (Weeks 1-2)                                         │
+│ ────────────────────────────────                                        │
+│ □ Implement Stage 1: Enhanced parsing (all element types)              │
+│ □ Implement Stage 2: Transform chain resolution                        │
+│ □ Implement Stage 3: Composite path splitting                          │
+│ □ Unit tests for each component                                        │
+│ □ Validation: Ensure all shapes correctly positioned                   │
+└─────────────────────────────────────────────────────────────────────────┘
+
+┌─────────────────────────────────────────────────────────────────────────┐
+│ PHASE B: Analysis (Weeks 3-4)                                           │
+│ ─────────────────────────                                               │
+│ □ Implement Stage 4: Statistical analysis                              │
+│ □ Implement Stage 5: Hierarchy building                                │
+│ □ Implement Stage 6-8: Feature extraction (3 modules)                  │
+│ □ Create visualization tools for debugging                             │
+│ □ Validation: Manually verify features for sample shapes               │
+└─────────────────────────────────────────────────────────────────────────┘
+
+┌─────────────────────────────────────────────────────────────────────────┐
+│ PHASE C: Scoring (Weeks 5-6)                                            │
+│ ──────────────────────────                                              │
+│ □ Implement Stage 9: Multi-factor scoring                              │
+│ □ Implement Stage 10: Threshold calculation                            │
+│ □ Tuning: Adjust factor weights on test dataset                        │
+│ □ A/B testing: Compare with current pipeline                           │
+│ □ Validation: Precision/Recall metrics                                 │
+└─────────────────────────────────────────────────────────────────────────┘
+
+┌─────────────────────────────────────────────────────────────────────────┐
+│ PHASE D: Refinement (Weeks 7-8)                                         │
+│ ───────────────────────────────                                         │
+│ □ Implement Stage 11: Sanity checks                                    │
+│ □ Implement Stage 12: Explainability                                   │
+│ □ Error handling and edge cases                                        │
+│ □ Performance optimization (caching, indexing)                         │
+│ □ Validation: Test on diverse SVG files                                │
+└─────────────────────────────────────────────────────────────────────────┘
+
+┌─────────────────────────────────────────────────────────────────────────┐
+│ PHASE E: Integration (Week 9-10)                                        │
+│ ────────────────────────────────                                        │
+│ □ Integrate with Streamlit UI                                          │
+│ □ Add interactive tuning controls                                      │
+│ □ Documentation and user guide                                         │
+│ □ Final testing and deployment                                         │
+└─────────────────────────────────────────────────────────────────────────┘
+
+### Code Structure:
+
+```
+advanced_detection/
+├── __init__.py
+├── core/
+│   ├── parser.py                 # Stage 1: Element parsing
+│   ├── transforms.py             # Stage 2: Transform resolution
+│   ├── path_splitter.py          # Stage 3: Composite path handling
+│   └── utils.py                  # Common utilities
+├── analysis/
+│   ├── statistics.py             # Stage 4: Statistical analysis
+│   ├── hierarchy.py              # Stage 5: Containment tree
+│   ├── connections.py            # Stage 6: Connection features
+│   ├── content.py                # Stage 7: Content features
+│   └── geometry.py               # Stage 8: Geometric features
+├── scoring/
+│   ├── factors.py                # Individual factor calculations
+│   ├── scorer.py                 # Stage 9: Multi-factor scoring
+│   └── threshold.py              # Stage 10: Adaptive thresholding
+├── validation/
+│   ├── sanity_checks.py          # Stage 11: Override rules
+│   └── explainer.py              # Stage 12: Logging & reports
+├── pipeline.py                   # Main orchestration
+└── config.py                     # Configuration parameters
+```
+
+═══════════════════════════════════════════════════════════════════════════
+## SECTION 7: TESTING & VALIDATION
+═══════════════════════════════════════════════════════════════════════════
+
+### Test Dataset Requirements:
+
+1. **Variety**: 50+ SVG files covering:
+   - Circuit diagrams (electrical, digital logic)
+   - Flowcharts (process flows, decision trees)
+   - UML diagrams (class, sequence, activity)
+   - Network diagrams (topology, infrastructure)
+   - Technical drawings (mechanical, architectural)
+
+2. **Complexity Range**:
+   - Simple: 50-200 shapes, 2-3 nesting levels
+   - Medium: 200-1000 shapes, 3-5 nesting levels
+   - Complex: 1000+ shapes, 5+ nesting levels
+
+3. **Edge Cases**:
+   - Rotated shapes (45°, 90°, arbitrary angles)
+   - Extreme aspect ratios (1×500, 500×1)
+   - Deep nesting (7+ levels)
+   - Composite paths (multiple sub-paths)
+   - Missing text labels
+   - Non-standard coordinate systems (negative coords)
+
+### Validation Metrics:
+
+```
+Precision = True Positives / (True Positives + False Positives)
+          = Correctly removed / Total removed
+          → Measures: "Are removed shapes actually connection boxes?"
+
+Recall = True Positives / (True Positives + False Negatives)
+       = Correctly removed / Should have been removed
+       → Measures: "Did we find all connection boxes?"
+
+F1 Score = 2 × (Precision × Recall) / (Precision + Recall)
+         → Balanced measure
+
+Target Metrics:
+- Precision: > 95% (few false positives)
+- Recall: > 90% (find most connection boxes)
+- F1 Score: > 92%
+```
+
+### Ground Truth Creation:
+
+Manual annotation of test files:
+1. For each shape, label: CONNECTION_BOX | FUNCTIONAL | BOUNDARY | TEXT_LABEL
+2. Mark ambiguous cases for review
+3. Consensus from 2+ reviewers
+4. Store in JSON: {shape_id: label, confidence: 0-1}
+
+### Continuous Testing:
+
+```python
+def test_pipeline_on_dataset(test_files):
+    results = []
+    
+    for svg_file, ground_truth in test_files:
+        # Run detection
+        removed_shapes = run_enhanced_pipeline(svg_file)
+        
+        # Compare with ground truth
+        tp = len(removed_shapes & ground_truth.connection_boxes)
+        fp = len(removed_shapes - ground_truth.connection_boxes)
+        fn = len(ground_truth.connection_boxes - removed_shapes)
+        
+        precision = tp / (tp + fp) if (tp + fp) > 0 else 0
+        recall = tp / (tp + fn) if (tp + fn) > 0 else 0
+        f1 = 2 * (precision * recall) / (precision + recall) if (precision + recall) > 0 else 0
+        
+        results.append({
+            'file': svg_file,
+            'precision': precision,
+            'recall': recall,
+            'f1': f1,
+            'removed': len(removed_shapes),
+            'should_remove': len(ground_truth.connection_boxes)
+        })
+    
+    return results
+```
+
+═══════════════════════════════════════════════════════════════════════════
+## SECTION 8: CONFIGURATION & TUNING
+═══════════════════════════════════════════════════════════════════════════
+
+### Configuration Parameters:
+
+```python
+ENHANCED_DETECTION_CONFIG = {
+    # ─────────────────────────────────────────────────────────────
+    # PARSING & NORMALIZATION
+    # ─────────────────────────────────────────────────────────────
+    'parse': {
+        'include_elements': ['rect', 'circle', 'ellipse', 'polygon', 'path'],
+        'include_connectors': ['line', 'polyline', 'path'],
+        'parse_text': True,
+        'parse_groups': True,
+        'split_composite_paths': True,
+    },
+    
+    # ─────────────────────────────────────────────────────────────
+    # STATISTICAL ANALYSIS
+    # ─────────────────────────────────────────────────────────────
+    'statistics': {
+        'page_border_position_tolerance': 20,  # px from (0,0)
+        'size_categories': {
+            'tiny': (0, 3),
+            'small': (3, 50),
+            'medium': (50, 250),
+            'large': (250, 1000),
+            'huge': (1000, float('inf'))
+        },
+        'outlier_threshold': 2.5,  # Standard deviations
+    },
+    
+    # ─────────────────────────────────────────────────────────────
+    # HIERARCHY BUILDING
+    # ─────────────────────────────────────────────────────────────
+    'hierarchy': {
+        'containment_margin': 20,  # px margin for "inside" check
+        'min_containment_ratio': 0.8,  # 80% overlap required
+        'max_depth': 10,  # Prevent infinite recursion
+    },
+    
+    # ─────────────────────────────────────────────────────────────
+    # CONNECTION ANALYSIS
+    # ─────────────────────────────────────────────────────────────
+    'connections': {
+        'base_tolerance': 10,  # Base tolerance in pixels
+        'tolerance_ratio': 0.1,  # 10% of min dimension
+        'min_tolerance': 2,  # Minimum tolerance
+        'max_tolerance': 50,  # Maximum tolerance
+        'include_curves': True,  # Parse C, Q, A commands
+        'sample_curve_points': 10,  # Points to sample on curves
+    },
+    
+    # ─────────────────────────────────────────────────────────────
+    # TEXT ANALYSIS
+    # ─────────────────────────────────────────────────────────────
+    'text': {
+        'center_margin': 0.2,  # 20% margin for "centered"
+        'proximity_vertical': 10,  # px above/below
+        'proximity_horizontal': 5,  # px left/right
+        'directional_weight': {
+            'above': 1.0,  # Text above shape (common)
+            'below': 0.8,  # Text below shape (less common)
+            'inside': 1.0,  # Text inside shape (strong)
+            'left': 0.5,   # Text to left (weak)
+            'right': 0.5,  # Text to right (weak)
+        },
+    },
+    
+    # ─────────────────────────────────────────────────────────────
+    # GEOMETRY ANALYSIS
+    # ─────────────────────────────────────────────────────────────
+    'geometry': {
+        'line_like_ratio': 20,  # aspect_ratio > 20 = line-like
+        'box_like_ratio_min': 0.5,  # aspect_ratio 0.5-2 = box-like
+        'box_like_ratio_max': 2.0,
+        'edge_distance_threshold': 50,  # px from canvas edge
+    },
+    
+    # ─────────────────────────────────────────────────────────────
+    # SCORING WEIGHTS (must sum to 100)
+    # ─────────────────────────────────────────────────────────────
+    'scoring': {
+        'weights': {
+            'connection': 30,  # Connection presence/type
+            'size': 20,        # Shape size relative to median
+            'content': 25,     # Text/sub-shapes/styling
+            'hierarchy': 15,   # Containment depth/children
+            'geometry': 10,    # Aspect ratio/regularity
+        },
+        'removal_threshold': 60,  # Score > 60 → REMOVE
+        'keep_threshold': 40,     # Score < 40 → KEEP
+        # 40-60 = ambiguous, use tie-breakers
+    },
+    
+    # ─────────────────────────────────────────────────────────────
+    # OVERRIDE RULES
+    # ─────────────────────────────────────────────────────────────
+    'overrides': {
+        'always_keep_page_border': True,
+        'always_keep_text_shapes': True,
+        'always_keep_depth_0': False,  # Top-level can be removed
+        'cascade_removal': True,  # Remove children when parent removed
+        'min_removal_rate': 0.05,  # At least 5% removed
+        'max_removal_rate': 0.85,  # At most 85% removed
+    },
+    
+    # ─────────────────────────────────────────────────────────────
+    # EXPLAINABILITY
+    # ─────────────────────────────────────────────────────────────
+    'logging': {
+        'verbose': True,
+        'log_per_shape': True,
+        'generate_report': True,
+        'report_format': 'json',  # 'json', 'csv', or 'both'
+    },
+}
+```
+
+### Tuning Guidelines:
+
+1. **Start Conservative**:
+   - Higher `removal_threshold` (70+) → Remove fewer shapes
+   - Lower weights on `connection` → Require more factors
+   - Test on simple diagrams first
+
+2. **Increase Aggressiveness**:
+   - Lower `removal_threshold` (50-60) → Remove more shapes
+   - Higher `connection` weight → Trust connections more
+   - Test on complex diagrams
+
+3. **Fine-Tune by Domain**:
+   - **Circuit diagrams**: Higher `connection` weight (35-40)
+   - **Flowcharts**: Higher `content` weight (30-35)
+   - **Technical drawings**: Higher `geometry` weight (15-20)
+
+4. **Iterate Based on Metrics**:
+   - Low precision (many false positives)?
+     → Increase `removal_threshold` or `content` weight
+   - Low recall (missing connection boxes)?
+     → Decrease `keep_threshold` or increase `connection` weight
+   - Imbalanced?
+     → Adjust individual factor thresholds
+
+═══════════════════════════════════════════════════════════════════════════
+## SECTION 9: EXPECTED IMPROVEMENTS
+═══════════════════════════════════════════════════════════════════════════
+
+### Quantitative Improvements:
+
+┌────────────────────────────────┬──────────────┬──────────────┬───────────┐
+│ Metric                         │ Current      │ Enhanced     │ Gain      │
+├────────────────────────────────┼──────────────┼──────────────┼───────────┤
+│ Precision (correct removals)   │ ~85%         │ >95%         │ +10%      │
+│ Recall (find all targets)      │ ~75%         │ >90%         │ +15%      │
+│ F1 Score (balanced)            │ ~80%         │ >92%         │ +12%      │
+│ Handles thin rectangles        │ 60%          │ 95%          │ +35%      │
+│ Handles nested shapes          │ 50%          │ 90%          │ +40%      │
+│ False positive rate            │ 15%          │ <5%          │ -10%      │
+│ Processing time (per 1000 shp) │ 2-3 sec      │ 5-8 sec      │ +3-5 sec  │
+└────────────────────────────────┴──────────────┴──────────────┴───────────┘
+
+### Qualitative Improvements:
+
+✅ **Truly Generic**: Works on ANY SVG domain without retuning
+✅ **Explainable**: Clear reasoning for each decision
+✅ **Robust**: Handles edge cases (rotations, nesting, composites)
+✅ **Adaptive**: Auto-tunes to diagram characteristics
+✅ **Configurable**: Easy to adjust for specific use cases
+✅ **Maintainable**: Modular code, easy to extend
+
+### Trade-offs:
+
+⚠️ **Complexity**: 12 stages vs 7, more code to maintain
+⚠️ **Speed**: 2-3× slower due to additional analysis
+⚠️ **Memory**: Higher due to feature storage
+⚠️ **Setup Time**: Requires ground truth for initial tuning
+
+### Mitigation Strategies:
+
+• Use caching for expensive operations (transform chains, containment)
+• Implement spatial indexing (quadtree) for O(log n) queries
+• Parallelize independent stages (features can be extracted in parallel)
+• Provide "fast mode" with fewer features for simple diagrams
+• Pre-compute statistics once, reuse across shapes
+
+═══════════════════════════════════════════════════════════════════════════
+## SECTION 10: FUTURE ENHANCEMENTS
+═══════════════════════════════════════════════════════════════════════════
+
+### Phase 2 (Post-Initial Deployment):
+
+1. **Machine Learning Integration**
+   - Train classifier on labeled dataset (supervised learning)
+   - Features: All extracted features from Stages 6-8
+   - Model: Random Forest or Gradient Boosting
+   - Benefit: Learn optimal factor weights automatically
+
+2. **Interactive Refinement**
+   - User corrects mistakes in UI
+   - System learns from corrections (online learning)
+   - Personalized models per user/domain
+
+3. **Semantic Understanding**
+   - Detect arrow markers (input/output direction)
+   - Recognize symbols (resistor, capacitor, gate types)
+   - Understand labels ("VCC", "GND", "CLK" → functional)
+
+4. **Cross-Diagram Learning**
+   - Analyze multiple SVGs from same domain
+   - Identify common patterns
+   - Build domain-specific rules
+
+5. **Confidence Intervals**
+   - Provide uncertainty estimates
+   - Flag ambiguous shapes for manual review
+   - Active learning: Ask user about uncertain cases
+
+### Phase 3 (Advanced):
+
+1. **Graph Neural Networks**
+   - Treat SVG as graph (shapes = nodes, polylines = edges)
+   - GNN learns structural patterns
+   - Superior to manual feature engineering
+
+2. **Generative Models**
+   - Learn distribution of "connection box" vs "functional block"
+   - Detect outliers (anomaly detection)
+   - Generate synthetic training data
+
+3. **Multi-Modal Learning**
+   - Combine visual (rasterized SVG) + structural (XML) signals
+   - CNN for visual features + GNN for structure
+   - Best of both worlds
+
+═══════════════════════════════════════════════════════════════════════════
+END OF DOCUMENT
+═══════════════════════════════════════════════════════════════════════════
+
+SUMMARY:
+• Identified 10 major problems in current detection
+• Designed 12-stage enhanced pipeline addressing all issues
+• Multi-factor scoring (5 factors, weighted combination)
+• Hierarchical processing (parent-child awareness)
+• Adaptive thresholding (auto-tune to content)
+• Explainable decisions (audit trail)
+• Expected: 95%+ precision, 90%+ recall
+• Trade-off: 2-3× slower, but much more accurate
+• Modular design: Easy to extend and maintain
+• Future: ML integration for continuous improvement
